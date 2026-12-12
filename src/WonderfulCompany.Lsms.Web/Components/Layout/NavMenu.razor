@@ -1,0 +1,76 @@
+﻿@rendermode InteractiveServer
+
+<nav class="navbar navbar-expand-lg wc-navbar py-2" aria-label="Staff navigation">
+    <div class="container-xl">
+        <a class="wc-brand d-flex align-items-center gap-2 me-4" href="/">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1b4332" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+            </svg>
+            <span>Wonderful</span>
+            <span class="small fw-normal text-muted">Operations</span>
+        </a>
+
+        <button class="navbar-toggler border" type="button" @onclick="ToggleMenu" aria-label="Toggle navigation menu" aria-expanded="@_menuOpen">
+            <span class="small fw-semibold text-dark">Menu</span>
+        </button>
+
+        <div class="collapse navbar-collapse @(_menuOpen ? "show" : "")">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-1">
+                <AuthorizeView Roles="@LsmsRoles.Employee">
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="employee/schedule" @onclick="CloseMenu">Work Schedule</NavLink>
+                    </li>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="@LsmsRoles.Manager">
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="manager" @onclick="CloseMenu">Manager</NavLink>
+                    </li>
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="employee/schedule" @onclick="CloseMenu">Field &amp; Assist</NavLink>
+                    </li>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="@LsmsRoles.FinanceStaff">
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="finance" @onclick="CloseMenu">Finance &amp; Payroll</NavLink>
+                    </li>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="@LsmsRoles.SystemAdmin">
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="admin" @onclick="CloseMenu">Administration</NavLink>
+                    </li>
+                </AuthorizeView>
+
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="staff/messages" @onclick="CloseMenu">Messages</NavLink>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="/" @onclick="CloseMenu">Public Site</a>
+                </li>
+            </ul>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap pt-2 pt-lg-0">
+                <AuthorizeView>
+                    <Authorized>
+                        <span class="small text-muted me-1">
+                            <strong class="text-dark">@context.User.Identity?.Name</strong>
+                            <span class="ops-pill ops-pill-neutral ms-1">@context.User.FindFirstValue(ClaimTypes.Role)</span>
+                        </span>
+                        <form method="post" action="/auth/logout" class="d-inline">
+                            <button type="submit" class="ops-btn-ghost ops-btn-sm">Sign Out</button>
+                        </form>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </div>
+</nav>
+
+@code {
+    private bool _menuOpen;
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+    private void CloseMenu() => _menuOpen = false;
+}

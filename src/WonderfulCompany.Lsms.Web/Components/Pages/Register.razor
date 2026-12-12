@@ -1,0 +1,167 @@
+@page "/register"
+@rendermode InteractiveServer
+@inject AuthService AuthService
+@inject CatalogService CatalogService
+
+<PageTitle>Create Account — Wonderful</PageTitle>
+
+<div class="container-xl py-4 py-md-5">
+    <div class="mx-auto" style="max-width: 720px;">
+        <div class="p3-card">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="p3-leaf-badge" aria-hidden="true">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/></svg>
+                </span>
+                <h1 class="h4 fw-semibold mb-0">Create your homeowner account</h1>
+            </div>
+            <p class="text-muted small mb-4">
+                Available for residential homeowners 18+ in Fargo &amp; Moorhead (@string.Join(", ", _activeZips)).
+            </p>
+
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <div class="alert alert-danger small rounded-4" role="alert">@_errorMessage</div>
+            }
+
+            @if (!string.IsNullOrEmpty(_successMessage))
+            {
+                <div class="p-3 rounded-4 mb-4" style="background:#EEF4E4;border:1px solid #C8DCA8;" role="status">
+                    <div class="fw-semibold mb-2">@_successMessage</div>
+                    <a href="/login" class="p3-btn-olive py-2 px-4 small">Sign In</a>
+                </div>
+            }
+
+            <EditForm Model="_model" OnValidSubmit="HandleRegisterAsync">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="regName" class="form-label small fw-semibold">Full name</label>
+                        <InputText id="regName" class="p3-input" placeholder="Jamie Anderson" @bind-Value="_model.FullName" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="regDob" class="form-label small fw-semibold">Date of birth</label>
+                        <InputDate id="regDob" class="p3-input" @bind-Value="_model.DateOfBirth" required />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="regEmail" class="form-label small fw-semibold">Email address</label>
+                        <InputText id="regEmail" type="email" class="p3-input" placeholder="jamie@example.com" @bind-Value="_model.Email" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="regPhone" class="form-label small fw-semibold">Phone number</label>
+                        <InputText id="regPhone" class="p3-input" placeholder="701-555-0190" @bind-Value="_model.PhoneNumber" required />
+                    </div>
+
+                    <div class="col-12">
+                        <label for="regStreet" class="form-label small fw-semibold">Residential street address</label>
+                        <InputText id="regStreet" class="p3-input" placeholder="1234 Oak Grove Ave N" @bind-Value="_model.StreetAddress" required />
+                    </div>
+                    <div class="col-md-5">
+                        <label for="regCity" class="form-label small fw-semibold">City</label>
+                        <InputText id="regCity" class="p3-input" @bind-Value="_model.City" required />
+                    </div>
+                    <div class="col-md-3">
+                        <label for="regState" class="form-label small fw-semibold">State</label>
+                        <InputText id="regState" class="p3-input" maxlength="2" @bind-Value="_model.State" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="regZip" class="form-label small fw-semibold">ZIP code</label>
+                        <InputText id="regZip" class="p3-input" maxlength="5" placeholder="58102" @bind-Value="_model.ZipCode" required />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="regPassword" class="form-label small fw-semibold">Password</label>
+                        <InputText id="regPassword" type="password" class="p3-input" placeholder="At least 8 characters" @bind-Value="_model.Password" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="regCardSim" class="form-label small fw-semibold">Payment card on file</label>
+                        <InputSelect id="regCardSim" class="p3-input" @bind-Value="_model.SimulatedCardChoice">
+                            <option value="visa">Visa ending in 4242</option>
+                            <option value="mc">Mastercard ending in 8812</option>
+                            <option value="decline">Test declined card</option>
+                        </InputSelect>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4 pt-3 border-top">
+                    <a href="/login" class="text-muted text-decoration-none small">Already have an account? <span class="text-dark fw-semibold">Sign in</span></a>
+                    <button type="submit" class="p3-btn-olive" disabled="@_busy">
+                        @(_busy ? "Creating account..." : "Create Account")
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private RegisterFormModel _model = new();
+    private List<string> _activeZips = [];
+    private string? _errorMessage;
+    private string? _successMessage;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var zips = await CatalogService.GetSupportedZipCodesAsync();
+        _activeZips = zips.Select(z => z.ZipCode).ToList();
+    }
+
+    private async Task HandleRegisterAsync()
+    {
+        _errorMessage = null;
+        _successMessage = null;
+        _busy = true;
+
+        try
+        {
+            var (token, brand, last4) = _model.SimulatedCardChoice switch
+            {
+                "mc" => ($"tok_mc_8812_{Guid.NewGuid():N}"[..24], "Mastercard", "8812"),
+                "decline" => ($"tok_decline_0002_{Guid.NewGuid():N}"[..24], "Visa", "0002"),
+                _ => ($"tok_visa_4242_{Guid.NewGuid():N}"[..24], "Visa", "4242")
+            };
+
+            var res = await AuthService.RegisterCustomerAsync(new RegisterCustomerRequest(
+                _model.FullName,
+                _model.DateOfBirth,
+                _model.Email,
+                _model.PhoneNumber,
+                _model.StreetAddress,
+                _model.City,
+                _model.State,
+                _model.ZipCode,
+                _model.Password,
+                token,
+                brand,
+                last4));
+
+            if (res.Succeeded)
+            {
+                _successMessage = res.Message;
+                _model = new();
+            }
+            else
+            {
+                _errorMessage = res.Message;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class RegisterFormModel
+    {
+        public string FullName { get; set; } = string.Empty;
+        public DateOnly DateOfBirth { get; set; } = new(1995, 5, 15);
+        public string Email { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string StreetAddress { get; set; } = string.Empty;
+        public string City { get; set; } = "Fargo";
+        public string State { get; set; } = "ND";
+        public string ZipCode { get; set; } = "58102";
+        public string Password { get; set; } = string.Empty;
+        public string SimulatedCardChoice { get; set; } = "visa";
+    }
+}

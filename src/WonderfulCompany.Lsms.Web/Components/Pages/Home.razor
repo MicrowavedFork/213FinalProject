@@ -1,0 +1,317 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject CatalogService CatalogService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Wonderful — Fargo &amp; Moorhead Lawn Care</PageTitle>
+
+<!-- Hero with Sunlit Diagonal Grassy Slope & Overlapping Free Quote Card -->
+<section class="p3-hero">
+    <div class="p3-hero-backdrop">
+        <div class="p3-grass-slope"></div>
+        <div class="p3-grass-wash"></div>
+    </div>
+
+    <div class="container-xl p3-hero-content">
+        <div class="pt-3 pt-md-4">
+            <div class="p3-rating-pill mb-3">
+                <span class="fw-bold" style="color:#4285F4;">G</span>
+                <span>4.8 Google Rating</span>
+                <span class="text-muted fw-normal">• Fargo &amp; Moorhead</span>
+            </div>
+
+            <h1 class="p3-hero-h1 mb-3">
+                Precision lawn care<br />for lasting results
+            </h1>
+
+            <p class="p3-hero-sub mb-4">
+                No matter your lawn's condition or the season, we keep Fargo–Moorhead yards healthy, tidy, and cared for year-round.
+            </p>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="/#services" class="p3-btn-olive">Explore Services</a>
+                <AuthorizeView>
+                    <Authorized>
+                        <a href="@GetDashboardUrl()" class="p3-btn-outline">@GetDashboardLabel()</a>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/register" class="p3-btn-outline">Create Account</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </div>
+
+        <!-- Floating White Quote Card overlapping bottom of sunlit turf -->
+        <div class="p3-quote-wrap">
+            <div class="p3-quote-card">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <span class="p3-leaf-badge" aria-hidden="true">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/></svg>
+                    </span>
+                    <h2 class="h5 mb-0">
+                        <span class="fw-normal text-muted">Free</span>
+                        <span class="fw-bold ms-1">Lawn Care Quote</span>
+                    </h2>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label for="p3Zip" class="visually-hidden">Your Zip Code</label>
+                        <input id="p3Zip" class="p3-input" maxlength="5" placeholder="Your Zip Code (e.g. 58102)" @bind="_quoteZip" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="p3Service" class="visually-hidden">Select a service</label>
+                        <select id="p3Service" class="p3-input" @bind="_quoteServiceId">
+                            <option value="@Guid.Empty">Select a service</option>
+                            @foreach (var s in _allServices)
+                            {
+                                <option value="@s.ServiceId">@s.Name (@s.Season)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="p3Email" class="visually-hidden">Email Address</label>
+                        <input id="p3Email" type="email" class="p3-input" placeholder="Email Address" @bind="_quoteEmail" />
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="p3Name" class="visually-hidden">Name</label>
+                        <input id="p3Name" class="p3-input" placeholder="Name" @bind="_quoteName" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="p3Phone" class="visually-hidden">Phone Number</label>
+                        <input id="p3Phone" class="p3-input" placeholder="Phone Number" @bind="_quotePhone" />
+                    </div>
+                    <div class="col-md-4 d-flex align-items-stretch">
+                        <button type="button" class="p3-btn-olive w-100" @onclick="CalculateQuote">
+                            Get Instant Estimate
+                        </button>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(_quoteResultMessage))
+                {
+                    <div class="mt-3 p-3 rounded-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2"
+                         style="background-color:@(_quoteEligible ? "#EEF4E4" : "#FDF1EE"); border:1px solid @(_quoteEligible ? "#C8DCA8" : "#F0C5BC");">
+                        <div class="small">
+                            <strong class="d-block">@_quoteResultTitle</strong>
+                            <span class="text-muted">@_quoteResultMessage</span>
+                        </div>
+                        @if (_quoteEligible)
+                        {
+                            var targetUrl = _userRole == LsmsRoles.Customer && _quoteServiceId != Guid.Empty
+                                ? $"/customer/book?serviceId={_quoteServiceId}"
+                                : "/register";
+                            <a href="@targetUrl" class="p3-btn-olive py-2 px-3 small flex-shrink-0">
+                                @(_userRole == LsmsRoles.Customer ? "Book This Service" : "Create Account to Book")
+                            </a>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Seasonal Services Grid -->
+<section id="services" class="p3-section">
+    <div class="container-xl">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+            <div>
+                <h2 class="h2 fw-semibold mb-1" style="letter-spacing:-0.025em;">Seasonal services</h2>
+                <p class="text-muted small mb-0">
+                    Tailored care matched to Fargo–Moorhead's four seasons. Currently in <strong>@_currentSeason</strong> (@SeasonHelper.GetMonthsLabel(_currentSeason)).
+                </p>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter seasonal services">
+                <button type="button" class="p3-filter-pill @(_selectedSeason is null ? "active" : "")" @onclick="() => FilterSeasonAsync(null)">All Seasons</button>
+                @foreach (var s in Enum.GetValues<Season>())
+                {
+                    <button type="button" class="p3-filter-pill @(_selectedSeason == s ? "active" : "")" @onclick="() => FilterSeasonAsync(s)">@s</button>
+                }
+            </div>
+        </div>
+
+        <div class="row g-4">
+            @foreach (var item in _filteredServices)
+            {
+                var discounted = item.ActiveDiscountPercent > 0
+                    ? decimal.Round(item.BasePrice * (1 - item.ActiveDiscountPercent / 100m), 2)
+                    : item.BasePrice;
+
+                <div class="col-md-6 col-lg-4">
+                    <article class="p3-service-card h-100 d-flex flex-column">
+                        <img src="@ServiceImageHelper.GetImagePath(item)" alt="@item.Name" class="p3-service-img" loading="lazy" />
+
+                        <div class="p-4 d-flex flex-column flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="badge rounded-pill" style="background:#EEF1DF;color:#4E5D1A;font-weight:600;">
+                                    @item.Season • @SeasonHelper.GetMonthsLabel(item.Season)
+                                </span>
+                                <span class="small text-muted">@item.DurationMinutes min</span>
+                            </div>
+
+                            <h3 class="h5 fw-semibold mb-2">@item.Name</h3>
+                            <p class="text-muted small flex-grow-1 mb-3">@item.Description</p>
+
+                            <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                                <div>
+                                    @if (item.ActiveDiscountPercent > 0)
+                                    {
+                                        <span class="small text-muted text-decoration-line-through me-1">@item.BasePrice.ToString("C")</span>
+                                        <span class="fs-5 fw-bold">@discounted.ToString("C")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="fs-5 fw-bold">@item.BasePrice.ToString("C")</span>
+                                    }
+                                </div>
+
+                                @if (_userRole == LsmsRoles.Manager)
+                                {
+                                    <a href="/manager" class="p3-btn-outline py-1 px-3" style="font-size:0.82rem;">Edit Price</a>
+                                }
+                                else
+                                {
+                                    <a href="@(_userRole == LsmsRoles.Customer ? $"/customer/book?serviceId={item.ServiceId}" : "/register")"
+                                       class="p3-btn-olive py-2 px-3" style="font-size:0.84rem;">
+                                        Book Service
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<!-- Local Service Details Band -->
+<section id="about" class="pb-5">
+    <div class="container-xl">
+        <div class="p3-olive-band">
+            <div class="row g-4 align-items-center">
+                <div class="col-lg-4">
+                    <h2 class="h3 fw-semibold mb-2" style="letter-spacing:-0.02em;">Built for Fargo &amp; Moorhead yards</h2>
+                    <p class="small text-muted mb-0">
+                        Local crews, straightforward seasonal scheduling, and clear policies so taking care of your property stays effortless.
+                    </p>
+                </div>
+                <div class="col-lg-8">
+                    <div class="row g-3">
+                        <div class="col-sm-4">
+                            <div class="bg-white rounded-4 p-3 h-100 border">
+                                <div class="fw-semibold small mb-1">Service Area</div>
+                                <div class="small text-muted">Active residential ZIPs: @string.Join(", ", _zips.Select(z => z.ZipCode)).</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-4">
+                            <div class="bg-white rounded-4 p-3 h-100 border">
+                                <div class="fw-semibold small mb-1">Hours &amp; Visits</div>
+                                <div class="small text-muted">Mon–Sat, 8:00 AM–5:00 PM. One-time or recurring weekly, bi-weekly, or monthly care.</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-4">
+                            <div class="bg-white rounded-4 p-3 h-100 border">
+                                <div class="fw-semibold small mb-1">Easy Cancellations</div>
+                                <div class="small text-muted">Cancel online more than 24 hours ahead to release your slot and request a refund.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private List<ServiceCatalogItem> _allServices = [];
+    private List<ServiceCatalogItem> _filteredServices = [];
+    private List<SupportedZipCode> _zips = [];
+    private Season? _selectedSeason;
+    private readonly Season _currentSeason = SeasonHelper.GetSeasonForDate(DateTime.Now);
+    private string? _userRole;
+
+    private string _quoteZip = string.Empty;
+    private Guid _quoteServiceId;
+    private string _quoteEmail = string.Empty;
+    private string _quoteName = string.Empty;
+    private string _quotePhone = string.Empty;
+    private bool _quoteEligible;
+    private string? _quoteResultTitle;
+    private string? _quoteResultMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _userRole = state.User.FindFirstValue(ClaimTypes.Role);
+
+        _allServices = await CatalogService.GetPublicCatalogAsync();
+        _filteredServices = _allServices;
+        _zips = await CatalogService.GetSupportedZipCodesAsync();
+    }
+
+    private async Task FilterSeasonAsync(Season? season)
+    {
+        _selectedSeason = season;
+        _filteredServices = await CatalogService.GetPublicCatalogAsync(season);
+    }
+
+    private void CalculateQuote()
+    {
+        var cleanZip = (_quoteZip ?? string.Empty).Trim();
+        var zipMatch = _zips.FirstOrDefault(z => z.ZipCode == cleanZip);
+
+        if (string.IsNullOrWhiteSpace(cleanZip) || zipMatch is null)
+        {
+            _quoteEligible = false;
+            _quoteResultTitle = "Outside our current service area";
+            _quoteResultMessage = $"We currently serve ZIP codes {string.Join(", ", _zips.Select(z => z.ZipCode))} in Fargo & Moorhead.";
+            return;
+        }
+
+        var selected = _allServices.FirstOrDefault(s => s.ServiceId == _quoteServiceId)
+            ?? _allServices.FirstOrDefault(s => s.Season == _currentSeason)
+            ?? _allServices.FirstOrDefault();
+
+        if (selected is null)
+        {
+            _quoteEligible = false;
+            _quoteResultTitle = "Select a service";
+            _quoteResultMessage = "Please choose a seasonal service to see pricing.";
+            return;
+        }
+
+        var finalPrice = selected.ActiveDiscountPercent > 0
+            ? decimal.Round(selected.BasePrice * (1 - selected.ActiveDiscountPercent / 100m), 2)
+            : selected.BasePrice;
+
+        _quoteEligible = true;
+        _quoteServiceId = selected.ServiceId;
+        var greeting = string.IsNullOrWhiteSpace(_quoteName) ? "Good news" : $"Good news, {_quoteName.Trim()}";
+        _quoteResultTitle = $"{greeting} — {selected.Name}: {finalPrice:C} per visit";
+        _quoteResultMessage = $"Available in {zipMatch.City}, {zipMatch.State} ({zipMatch.ZipCode}) during {selected.Season} ({SeasonHelper.GetMonthsLabel(selected.Season)}).";
+    }
+
+    private string GetDashboardUrl() => _userRole switch
+    {
+        LsmsRoles.Customer => "/customer/appointments",
+        LsmsRoles.Employee => "/employee/schedule",
+        LsmsRoles.Manager => "/manager",
+        LsmsRoles.FinanceStaff => "/finance",
+        LsmsRoles.SystemAdmin => "/admin",
+        _ => "/login"
+    };
+
+    private string GetDashboardLabel() => _userRole switch
+    {
+        LsmsRoles.Customer => "My Appointments",
+        LsmsRoles.Employee => "Staff Portal",
+        LsmsRoles.Manager => "Manager Portal",
+        LsmsRoles.FinanceStaff => "Finance Portal",
+        LsmsRoles.SystemAdmin => "Admin Portal",
+        _ => "Sign In"
+    };
+}

@@ -1,0 +1,65 @@
+@page "/notifications"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using WonderfulCompany.Lsms.Web.Data
+@inject LsmsDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Messages — Wonderful</PageTitle>
+
+<div class="container-xl py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h1 class="h2 fw-semibold mb-1" style="letter-spacing:-0.025em;">Messages</h1>
+            <p class="text-muted small mb-0">Booking confirmations, receipts, invoices, and schedule updates.</p>
+        </div>
+        <button class="p3-btn-outline" @onclick="LoadAsync">Refresh</button>
+    </div>
+
+    <div class="p3-card-soft">
+        @if (_records.Count == 0)
+        {
+            <p class="text-muted small mb-0">No messages yet.</p>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var n in _records)
+                {
+                    <div class="p-3 rounded-4" style="background:#F8F9F2;border:1px solid rgba(20,23,13,0.07);">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                            <div>
+                                <span class="badge rounded-pill me-2" style="background:#EEF1DF;color:#4E5D1A;">@n.Channel</span>
+                                <strong class="small">@n.Subject</strong>
+                            </div>
+                            <span class="small text-muted">@n.SentAtUtc.ToLocalTime().ToString("g")</span>
+                        </div>
+                        <div class="small text-muted mt-1">To: @n.RecipientEmail</div>
+                        <p class="mb-0 mt-2 small">@n.Body</p>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<NotificationRecord> _records = [];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        var actor = AuthService.ToActor(state.User);
+
+        var query = Db.Notifications.AsNoTracking().AsQueryable();
+        if (actor.Role == LsmsRoles.Customer && actor.UserId.HasValue)
+        {
+            query = query.Where(n => n.RecipientUserId == actor.UserId.Value);
+        }
+
+        _records = await query.OrderByDescending(n => n.SentAtUtc).Take(100).ToListAsync();
+    }
+}

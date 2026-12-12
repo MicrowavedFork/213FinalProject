@@ -1,0 +1,294 @@
+@page "/employee/schedule"
+@layout StaffLayout
+@attribute [Authorize(Roles = LsmsRoles.EmployeeOrManager)]
+@rendermode InteractiveServer
+@inject BookingService BookingService
+@inject CatalogService CatalogService
+@inject AdminService AdminService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Work Schedule — Wonderful Operations</PageTitle>
+
+<div class="ops-page-header">
+    <div>
+        <h1 class="ops-page-title">Work schedule &amp; customer support</h1>
+        <p class="ops-page-subtitle">View assigned residential jobs, update visit status, and help customers book or cancel.</p>
+    </div>
+    <button type="button" class="ops-btn-ghost" @onclick="LoadAsync">Refresh</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_feedback))
+{
+    <div class="ops-banner @(_isError ? "err" : "ok")" role="alert">@_feedback</div>
+}
+
+<div class="ops-metrics">
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Assigned Jobs</div>
+        <div class="ops-metric-value accent">@_assignedJobs.Count</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Upcoming Scheduled</div>
+        <div class="ops-metric-value">@_assignedJobs.Count(j => j.Status == AppointmentStatus.Scheduled)</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">In Progress</div>
+        <div class="ops-metric-value">@_assignedJobs.Count(j => j.Status == AppointmentStatus.InProgress)</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Completed</div>
+        <div class="ops-metric-value">@_assignedJobs.Count(j => j.Status == AppointmentStatus.Completed)</div>
+    </div>
+</div>
+
+<div class="ops-tabs" role="tablist">
+    <button type="button" class="ops-tab @(_tab == "jobs" ? "active" : "")" @onclick='() => _tab = "jobs"'>
+        Assigned Jobs <span class="ops-tab-count">@_assignedJobs.Count</span>
+    </button>
+    <button type="button" class="ops-tab @(_tab == "assist" ? "active" : "")" @onclick='() => _tab = "assist"'>
+        Customer Support
+    </button>
+</div>
+
+@if (_tab == "jobs")
+{
+    <div class="ops-card">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Assigned residential jobs</h2>
+        </div>
+
+        @if (_assignedJobs.Count == 0)
+        {
+            <p class="text-muted small mb-0">No jobs currently assigned.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="ops-table">
+                    <thead>
+                        <tr>
+                            <th>Date &amp; Slot</th>
+                            <th>Service</th>
+                            <th>Customer &amp; Property</th>
+                            <th>Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in _assignedJobs)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@job.StartTimeLocal.ToString("ddd, MMM d, yyyy")</div>
+                                    <div class="small text-muted">@job.StartTimeLocal.ToString("h:mm tt") – @job.EndTimeLocal.ToString("h:mm tt") • <code>@job.ConfirmationCode</code></div>
+                                </td>
+                                <td class="small fw-medium">@job.ServiceName</td>
+                                <td class="small">
+                                    <strong>@job.CustomerName</strong><br />
+                                    <span>@job.CustomerAddress</span><br />
+                                    <span class="text-muted">@job.CustomerPhone • @job.CustomerEmail</span>
+                                </td>
+                                <td><span class="@OpsUiHelper.AppointmentPillClass(job.Status)">@OpsUiHelper.FormatAppointmentStatus(job.Status)</span></td>
+                                <td class="text-end">
+                                    @if (job.Status == AppointmentStatus.Scheduled)
+                                    {
+                                        <button type="button" class="ops-btn ops-btn-sm" @onclick="() => UpdateProgressAsync(job.AppointmentId, AppointmentStatus.InProgress)">Start Job</button>
+                                    }
+                                    else if (job.Status == AppointmentStatus.InProgress)
+                                    {
+                                        <button type="button" class="ops-btn ops-btn-sm" @onclick="() => UpdateProgressAsync(job.AppointmentId, AppointmentStatus.Completed)">Complete Job</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">—</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else if (_tab == "assist")
+{
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="ops-card h-100">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">Book on behalf of a customer</h2>
+                </div>
+                <p class="small text-muted mb-3">Schedule a seasonal visit for an existing homeowner account.</p>
+
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold" for="assistCust">Customer</label>
+                    <select id="assistCust" class="form-select form-select-sm" @bind="_assistCustomerId">
+                        @foreach (var c in _customers)
+                        {
+                            <option value="@c.UserId">@c.FullName (@c.Email • @c.ZipCode)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold" for="assistSvc">Service</label>
+                    <select id="assistSvc" class="form-select form-select-sm" @bind="_assistServiceId">
+                        @foreach (var s in _services)
+                        {
+                            <option value="@s.ServiceId">@s.Name (@s.Season — @s.BasePrice.ToString("C"))</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-7">
+                        <label class="form-label small fw-semibold" for="assistDate">Date</label>
+                        <input id="assistDate" type="date" class="form-control form-control-sm" @bind="_assistDate" />
+                    </div>
+                    <div class="col-5">
+                        <label class="form-label small fw-semibold" for="assistHour">Time (8 AM–4 PM)</label>
+                        <select id="assistHour" class="form-select form-select-sm" @bind="_assistHour">
+                            @for (int h = 8; h <= 16; h++)
+                            {
+                                var label = new TimeOnly(h, 0).ToString("h:mm tt");
+                                <option value="@h">@label</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <button type="button" class="ops-btn w-100" @onclick="AssistBookAsync">Create Assisted Booking</button>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="ops-card h-100">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">Search customer appointments</h2>
+                </div>
+
+                <div class="d-flex gap-2 mb-3">
+                    <input class="form-control form-control-sm" placeholder="Search confirmation, email, or customer name..." @bind="_searchQuery" />
+                    <button type="button" class="ops-btn-ghost ops-btn-sm" @onclick="SearchCustomerAppointmentsAsync">Search</button>
+                </div>
+
+                @if (_searchResults.Count == 0)
+                {
+                    <p class="small text-muted mb-0">No matching customer appointments found.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="ops-table">
+                            <thead>
+                                <tr>
+                                    <th>Code</th>
+                                    <th>Customer &amp; Service</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var a in _searchResults.Take(10))
+                                {
+                                    <tr>
+                                        <td><code>@a.ConfirmationCode</code></td>
+                                        <td class="small">
+                                            <strong>@a.CustomerName</strong> — @a.ServiceName<br />
+                                            <span class="text-muted">@a.StartTimeLocal.ToString("g")</span>
+                                        </td>
+                                        <td><span class="@OpsUiHelper.AppointmentPillClass(a.Status)">@OpsUiHelper.FormatAppointmentStatus(a.Status)</span></td>
+                                        <td class="text-end">
+                                            @if (a.Status == AppointmentStatus.Scheduled)
+                                            {
+                                                <button type="button" class="ops-btn-danger" @onclick="() => AssistCancelAsync(a.AppointmentId)">Cancel</button>
+                                            }
+                                            else
+                                            {
+                                                <span class="small text-muted">—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string _tab = "jobs";
+    private ActorContext _actor = ActorContext.Guest;
+    private List<AppointmentDetailDto> _assignedJobs = [];
+    private List<AppointmentDetailDto> _searchResults = [];
+    private List<UserSummaryDto> _customers = [];
+    private List<ServiceCatalogItem> _services = [];
+    private Guid _assistCustomerId;
+    private Guid _assistServiceId;
+    private DateOnly _assistDate = DateOnly.FromDateTime(DateTime.Today.AddDays(12));
+    private int _assistHour = 11;
+    private string _searchQuery = string.Empty;
+    private string? _feedback;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _actor = AuthService.ToActor(state.User);
+        while (_assistDate.DayOfWeek == DayOfWeek.Sunday) _assistDate = _assistDate.AddDays(1);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _assignedJobs = await BookingService.GetAppointmentsForActorAsync(_actor);
+        _customers = await AdminService.GetCustomersAsync();
+        _services = await CatalogService.GetPublicCatalogAsync();
+        if (_assistCustomerId == Guid.Empty && _customers.Count > 0) _assistCustomerId = _customers[0].UserId;
+        if (_assistServiceId == Guid.Empty && _services.Count > 0)
+        {
+            var season = SeasonHelper.GetSeasonForDate(_assistDate);
+            _assistServiceId = (_services.FirstOrDefault(s => s.Season == season) ?? _services[0]).ServiceId;
+        }
+        _searchResults = await BookingService.SearchCustomerAppointmentsForStaffAsync(_searchQuery, _actor);
+    }
+
+    private async Task UpdateProgressAsync(Guid appointmentId, AppointmentStatus status)
+    {
+        var res = await BookingService.UpdateJobProgressAsync(appointmentId, status, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAsync();
+    }
+
+    private async Task AssistBookAsync()
+    {
+        var startLocal = _assistDate.ToDateTime(new TimeOnly(_assistHour, 0));
+        var res = await BookingService.BookAppointmentAsync(new BookAppointmentRequest(
+            _assistCustomerId,
+            _assistServiceId,
+            startLocal,
+            PolicyAcknowledged: true), _actor);
+
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAsync();
+    }
+
+    private async Task SearchCustomerAppointmentsAsync()
+    {
+        _searchResults = await BookingService.SearchCustomerAppointmentsForStaffAsync(_searchQuery, _actor);
+    }
+
+    private async Task AssistCancelAsync(Guid appointmentId)
+    {
+        var res = await BookingService.CancelAppointmentAsync(appointmentId, "Staff-assisted customer cancellation.", _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAsync();
+    }
+}

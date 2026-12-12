@@ -1,0 +1,409 @@
+@page "/admin"
+@layout StaffLayout
+@attribute [Authorize(Roles = LsmsRoles.SystemAdmin)]
+@rendermode InteractiveServer
+@inject AdminService AdminService
+@inject FinanceService FinanceService
+@inject AuditService AuditService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Administration — Wonderful Operations</PageTitle>
+
+<div class="ops-page-header">
+    <div>
+        <h1 class="ops-page-title">System administration</h1>
+        <p class="ops-page-subtitle">Manage user accounts and roles, review activity logs, and monitor financial status.</p>
+    </div>
+    <button type="button" class="ops-btn-ghost" @onclick="LoadAllAsync">Refresh</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_feedback))
+{
+    <div class="ops-banner @(_isError ? "err" : "ok")" role="alert">@_feedback</div>
+}
+
+<div class="ops-metrics">
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Total Accounts</div>
+        <div class="ops-metric-value accent">@_users.Count</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Active Accounts</div>
+        <div class="ops-metric-value">@_users.Count(u => u.IsActive)</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Audit Events Loaded</div>
+        <div class="ops-metric-value">@_logs.Count</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Ledger Transactions</div>
+        <div class="ops-metric-value">@(_summary?.TotalTransactionCount ?? 0)</div>
+    </div>
+</div>
+
+<div class="ops-tabs" role="tablist">
+    <button type="button" class="ops-tab @(_tab == "users" ? "active" : "")" @onclick='() => _tab = "users"'>
+        Users &amp; Roles <span class="ops-tab-count">@_users.Count</span>
+    </button>
+    <button type="button" class="ops-tab @(_tab == "audit" ? "active" : "")" @onclick='() => _tab = "audit"'>
+        Audit Logs <span class="ops-tab-count">@_logs.Count</span>
+    </button>
+    <button type="button" class="ops-tab @(_tab == "finance" ? "active" : "")" @onclick='() => _tab = "finance"'>Financial Status</button>
+</div>
+
+@if (_tab == "users")
+{
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="ops-card">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">User accounts &amp; roles</h2>
+                </div>
+                <div class="table-responsive">
+                    <table class="ops-table">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Details</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var u in _users)
+                            {
+                                <tr>
+                                    <td class="small">
+                                        <strong>@u.FullName</strong><br />
+                                        <span class="text-muted">@u.Email</span>
+                                    </td>
+                                    <td>
+                                        <select class="form-select form-select-sm" value="@u.Role" @onchange="e => ChangeRoleAsync(u.UserId, e.Value?.ToString())">
+                                            @foreach (var r in Enum.GetValues<UserRole>())
+                                            {
+                                                <option value="@r">@r</option>
+                                            }
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <span class="ops-pill @(u.IsActive ? "ops-pill-green" : "ops-pill-neutral")">@(u.IsActive ? "Active" : "Deactivated")</span>
+                                        @if (u.IsLockedOut)
+                                        {
+                                            <span class="ops-pill ops-pill-danger ms-1">Locked</span>
+                                        }
+                                    </td>
+                                    <td class="small text-muted">
+                                        @if (u.ZipCode is not null)
+                                        {
+                                            <span>ZIP @u.ZipCode</span>
+                                        }
+                                        else if (u.UsWorkEligible.HasValue)
+                                        {
+                                            <span>U.S.: @(u.UsWorkEligible.Value ? "Yes" : "No") • Bank: @(u.HasBankInfo ? "On file" : "Missing")</span>
+                                        }
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        @if (u.UsWorkEligible.HasValue)
+                                        {
+                                            <button type="button" class="ops-btn-ghost ops-btn-sm me-1" @onclick="() => BeginComplianceEdit(u)">Payroll</button>
+                                        }
+                                        @if (u.IsActive)
+                                        {
+                                            <button type="button" class="ops-btn-danger" @onclick="() => ToggleUserStatusAsync(u.UserId, false)">Deactivate</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="ops-btn-ghost ops-btn-sm" @onclick="() => ToggleUserStatusAsync(u.UserId, true)">Reactivate</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="ops-card">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">Add staff account</h2>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Full name</label>
+                    <input class="form-control form-control-sm" @bind="_newFullName" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Email</label>
+                    <input type="email" class="form-control form-control-sm" @bind="_newEmail" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Phone</label>
+                    <input class="form-control form-control-sm" @bind="_newPhone" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Initial password</label>
+                    <input type="password" class="form-control form-control-sm" @bind="_newPassword" />
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Role</label>
+                        <select class="form-select form-select-sm" @bind="_newRole">
+                            <option value="@UserRole.Employee">Employee</option>
+                            <option value="@UserRole.Manager">Manager</option>
+                            <option value="@UserRole.FinanceStaff">FinanceStaff</option>
+                            <option value="@UserRole.SystemAdmin">SystemAdmin</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Hourly rate ($)</label>
+                        <input type="number" step="0.50" class="form-control form-control-sm" @bind="_newRate" />
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Bank name</label>
+                    <input class="form-control form-control-sm" placeholder="e.g. Bell Bank Fargo" @bind="_newBankName" />
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><input class="form-control form-control-sm" placeholder="Routing #" @bind="_newRouting" /></div>
+                    <div class="col-6"><input class="form-control form-control-sm" placeholder="Account #" @bind="_newAccount" /></div>
+                </div>
+                <div class="form-check mb-3">
+                    <input id="usElig" class="form-check-input" type="checkbox" @bind="_newUsEligible" />
+                    <label class="form-check-label small" for="usElig">Verified eligible to work in the U.S.</label>
+                </div>
+                <button type="button" class="ops-btn w-100" @onclick="CreateStaffAsync">Create Account</button>
+            </div>
+
+            @if (_complianceUserId.HasValue)
+            {
+                <div class="ops-card mt-4">
+                    <div class="ops-card-header">
+                        <h2 class="ops-card-title">Payroll &amp; eligibility — @_complianceUserName</h2>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Bank name</label>
+                        <input class="form-control form-control-sm" placeholder="e.g. Gate City Bank" @bind="_compBankName" />
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6"><input class="form-control form-control-sm" placeholder="Routing #" @bind="_compRouting" /></div>
+                        <div class="col-6"><input class="form-control form-control-sm" placeholder="Account #" @bind="_compAccount" /></div>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input id="compUsElig" class="form-check-input" type="checkbox" @bind="_compUsEligible" />
+                        <label class="form-check-label small" for="compUsElig">Verified eligible to work in the U.S.</label>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="ops-btn flex-grow-1" @onclick="SaveComplianceAsync">Save Compliance</button>
+                        <button type="button" class="ops-btn-ghost" @onclick="() => _complianceUserId = null">Cancel</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+else if (_tab == "audit")
+{
+    <div class="ops-card">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Activity &amp; audit log</h2>
+        </div>
+
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Role</label>
+                <select class="form-select form-select-sm" @bind="_logRoleFilter">
+                    <option value="">All Roles</option>
+                    <option value="Guest">Guest</option>
+                    <option value="Customer">Customer</option>
+                    <option value="Employee">Employee</option>
+                    <option value="Manager">Manager</option>
+                    <option value="FinanceStaff">FinanceStaff</option>
+                    <option value="SystemAdmin">SystemAdmin</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Action contains</label>
+                <input class="form-control form-control-sm" placeholder="e.g. LOGIN, REFUND" @bind="_logActionFilter" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Search email or details</label>
+                <input class="form-control form-control-sm" placeholder="Search..." @bind="_logSearch" />
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="ops-btn ops-btn-sm w-100" @onclick="LoadLogsAsync">Filter</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Actor</th>
+                        <th>Role</th>
+                        <th>Action</th>
+                        <th>Outcome</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in _logs)
+                    {
+                        <tr>
+                            <td class="small text-muted text-nowrap">@log.TimestampUtc.ToLocalTime().ToString("g")</td>
+                            <td class="small">@log.ActorEmail</td>
+                            <td><span class="ops-pill ops-pill-neutral">@log.ActorRole</span></td>
+                            <td><code class="small">@log.Action</code></td>
+                            <td><span class="ops-pill @(log.Outcome == "Success" ? "ops-pill-green" : "ops-pill-danger")">@log.Outcome</span></td>
+                            <td class="small text-muted">@log.Details</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (_tab == "finance")
+{
+    <div class="ops-readonly-bar">
+        <strong class="text-dark">Read-only view:</strong> Financial transactions are managed exclusively by Finance Staff.
+    </div>
+
+    <div class="ops-card">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Financial ledger status</h2>
+            @if (_summary is not null)
+            {
+                <span class="small text-muted">
+                    Revenue: <strong class="text-dark">@_summary.TotalRevenue.ToString("C")</strong> •
+                    Refunds: <strong class="text-dark">@_summary.TotalRefunds.ToString("C")</strong> •
+                    Payroll: <strong class="text-dark">@_summary.TotalPayrollDisbursed.ToString("C")</strong> •
+                    Bills: <strong class="text-dark">@_summary.TotalBillsPaid.ToString("C")</strong>
+                </span>
+            }
+        </div>
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Reference</th><th>Type</th><th>Status</th><th>Description</th><th class="text-end">Amount</th><th class="text-end">Date</th></tr></thead>
+                <tbody>
+                    @foreach (var tx in _ledger)
+                    {
+                        <tr>
+                            <td><code>@tx.ReferenceCode</code></td>
+                            <td><span class="@OpsUiHelper.TransactionPillClass(tx.Type)">@tx.Type</span></td>
+                            <td class="small">@tx.Status</td>
+                            <td class="small text-muted">@tx.Description</td>
+                            <td class="fw-semibold text-end">@tx.Amount.ToString("C")</td>
+                            <td class="small text-muted text-end text-nowrap">@tx.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private string _tab = "users";
+    private ActorContext _actor = ActorContext.Guest;
+    private List<UserSummaryDto> _users = [];
+    private List<AuditLog> _logs = [];
+    private FinancialSummaryDto? _summary;
+    private List<FinancialTransaction> _ledger = [];
+    private string? _feedback;
+    private bool _isError;
+
+    private string _newFullName = string.Empty;
+    private string _newEmail = string.Empty;
+    private string _newPhone = "701-555-0188";
+    private string _newPassword = "Password123!";
+    private UserRole _newRole = UserRole.Employee;
+    private decimal _newRate = 25.00m;
+    private bool _newUsEligible = true;
+    private string _newBankName = "Bell Bank Fargo";
+    private string _newRouting = "091310521";
+    private string _newAccount = "4400998877";
+
+    private string _logRoleFilter = string.Empty;
+    private string _logActionFilter = string.Empty;
+    private string _logSearch = string.Empty;
+
+    private Guid? _complianceUserId;
+    private string _complianceUserName = string.Empty;
+    private bool _compUsEligible = true;
+    private string _compBankName = string.Empty;
+    private string _compRouting = string.Empty;
+    private string _compAccount = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _actor = AuthService.ToActor(state.User);
+        await LoadAllAsync();
+    }
+
+    private async Task LoadAllAsync()
+    {
+        _users = await AdminService.GetAllUsersAsync();
+        _summary = await FinanceService.GetSummaryAsync();
+        _ledger = await FinanceService.GetLedgerAsync();
+        await LoadLogsAsync();
+    }
+
+    private async Task LoadLogsAsync()
+    {
+        _logs = await AuditService.QueryLogsAsync(_logRoleFilter, _logActionFilter, _logSearch);
+    }
+
+    private async Task CreateStaffAsync()
+    {
+        var res = await AdminService.CreateStaffUserAsync(new CreateStaffUserRequest(
+            _newFullName, _newEmail, _newPhone, _newPassword, _newRole, _newRole.ToString(),
+            _newRate, _newUsEligible, _newBankName, _newRouting, _newAccount), _actor);
+
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        if (res.Succeeded) { _newFullName = string.Empty; _newEmail = string.Empty; }
+        await LoadAllAsync();
+    }
+
+    private async Task ChangeRoleAsync(Guid userId, string? roleStr)
+    {
+        if (!Enum.TryParse<UserRole>(roleStr, out var newRole)) return;
+        var res = await AdminService.UpdateUserRoleAsync(userId, newRole, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAllAsync();
+    }
+
+    private async Task ToggleUserStatusAsync(Guid userId, bool isActive)
+    {
+        var res = await AdminService.SetUserActiveStatusAsync(userId, isActive, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAllAsync();
+    }
+
+    private void BeginComplianceEdit(UserSummaryDto user)
+    {
+        _complianceUserId = user.UserId;
+        _complianceUserName = user.FullName;
+        _compUsEligible = user.UsWorkEligible ?? false;
+        _compBankName = string.Empty;
+        _compRouting = string.Empty;
+        _compAccount = string.Empty;
+    }
+
+    private async Task SaveComplianceAsync()
+    {
+        if (!_complianceUserId.HasValue) return;
+        var res = await AdminService.UpdateEmployeePayrollComplianceAsync(
+            _complianceUserId.Value, _compUsEligible, _compBankName, _compRouting, _compAccount, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        if (res.Succeeded) _complianceUserId = null;
+        await LoadAllAsync();
+    }
+}

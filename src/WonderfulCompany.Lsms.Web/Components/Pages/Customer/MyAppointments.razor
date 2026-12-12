@@ -1,0 +1,206 @@
+@page "/customer/appointments"
+@attribute [Authorize(Roles = LsmsRoles.Customer)]
+@rendermode InteractiveServer
+@inject BookingService BookingService
+@inject FinanceService FinanceService
+@inject AuthService AuthService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>My Appointments — Wonderful</PageTitle>
+
+<div class="container-xl py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+        <div>
+            <h1 class="h2 fw-semibold mb-1" style="letter-spacing:-0.025em;">My appointments</h1>
+            <p class="text-muted small mb-0">View upcoming visits, receipts, or cancel more than 24 hours before your scheduled time.</p>
+        </div>
+        <a href="/customer/book" class="p3-btn-olive">Book a Service</a>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_feedback))
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success") small rounded-4" role="alert">@_feedback</div>
+    }
+
+    <div class="p3-card-soft mb-4">
+        <h2 class="h6 fw-bold mb-3">Scheduled &amp; past visits</h2>
+        @if (_appointments.Count == 0)
+        {
+            <div class="py-3 text-muted small">
+                You don't have any appointments yet. <a href="/customer/book" class="text-dark fw-semibold">Book your first visit</a>.
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var a in _appointments)
+                {
+                    <div class="p-3 rounded-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3" style="background:#F8F9F2;border:1px solid rgba(20,23,13,0.07);">
+                        <div class="d-flex align-items-start gap-3">
+                            <img src="@ServiceImageHelper.GetImagePath(a.ServiceName, a.ServiceSeason)" alt="@a.ServiceName" class="rounded-3 d-none d-sm-block flex-shrink-0" style="width:74px;height:58px;object-fit:cover;" />
+                            <div>
+                                <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                                    <span class="fw-semibold">@a.ServiceName</span>
+                                    <span class="badge rounded-pill @GetStatusBadge(a.Status)">@FormatStatus(a.Status)</span>
+                                </div>
+                                <div class="small text-dark">
+                                    @a.StartTimeLocal.ToString("ddd, MMM d, yyyy") • @a.StartTimeLocal.ToString("h:mm tt") – @a.EndTimeLocal.ToString("h:mm tt")
+                                </div>
+                                <div class="small text-muted">
+                                    Confirmation <code>@a.ConfirmationCode</code>
+                                    @if (!string.IsNullOrEmpty(a.AssignedEmployeeName))
+                                    {
+                                        <span> • Technician: @a.AssignedEmployeeName</span>
+                                    }
+                                    @if (!string.IsNullOrEmpty(a.DiscountReason))
+                                    {
+                                        <span class="ms-1" style="color:#4E5D1A;">(@a.DiscountReason)</span>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrEmpty(a.RefundDecisionReason))
+                                {
+                                    <div class="small text-muted mt-1">@a.RefundDecisionReason</div>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center justify-content-between justify-content-md-end gap-3">
+                            <div class="fw-bold">@a.TotalAmount.ToString("C")</div>
+
+                            @if (a.Status == AppointmentStatus.Scheduled)
+                            {
+                                if (a.CanCustomerSelfCancel)
+                                {
+                                    <button type="button" class="p3-btn-danger-outline" @onclick="() => CancelAsync(a.AppointmentId)">
+                                        Cancel visit
+                                    </button>
+                                }
+                                else
+                                {
+                                    <span class="small text-muted" title="Cancellations require more than 24 hours notice">Within 24 hrs</span>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="p3-card-soft h-100">
+                <h2 class="h6 fw-bold mb-3">Receipts &amp; payment history</h2>
+                @if (_receipts.Count == 0)
+                {
+                    <p class="text-muted small mb-0">No receipts yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr class="text-muted small">
+                                    <th>Reference</th>
+                                    <th>Type</th>
+                                    <th>Details</th>
+                                    <th class="text-end">Amount</th>
+                                    <th class="text-end">Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var tx in _receipts)
+                                {
+                                    <tr>
+                                        <td><code>@tx.ReferenceCode</code></td>
+                                        <td class="small">@tx.Type</td>
+                                        <td class="small text-muted">@tx.Description</td>
+                                        <td class="fw-semibold text-end @(tx.Type == TransactionType.Refund ? "text-success" : "")">@tx.Amount.ToString("C")</td>
+                                        <td class="small text-muted text-end text-nowrap">@tx.CreatedAtUtc.ToLocalTime().ToString("MMM d, yyyy")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="p3-card-soft h-100">
+                <h2 class="h6 fw-bold mb-2">Saved payment method</h2>
+                <p class="small text-muted mb-3">Choose the default card used when booking appointments.</p>
+                <select class="p3-input mb-3" @bind="_selectedCardPreset">
+                    <option value="visa">Visa ending in 4242</option>
+                    <option value="mc">Mastercard ending in 8812</option>
+                    <option value="amex">Amex ending in 1005</option>
+                </select>
+                <button type="button" class="p3-btn-olive w-100" @onclick="UpdateCardAsync">Save Card</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<AppointmentDetailDto> _appointments = [];
+    private List<FinancialTransaction> _receipts = [];
+    private ActorContext _actor = ActorContext.Guest;
+    private string? _feedback;
+    private bool _isError;
+    private string _selectedCardPreset = "visa";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _actor = AuthService.ToActor(state.User);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _appointments = await BookingService.GetAppointmentsForActorAsync(_actor);
+        _receipts = await FinanceService.GetLedgerAsync(_actor.UserId);
+    }
+
+    private async Task CancelAsync(Guid appointmentId)
+    {
+        var res = await BookingService.CancelAppointmentAsync(appointmentId, "Customer cancelled online.", _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAsync();
+    }
+
+    private async Task UpdateCardAsync()
+    {
+        if (_actor.UserId is null) return;
+        var (tok, brand, last4) = _selectedCardPreset switch
+        {
+            "mc" => ($"tok_mc_8812_{Guid.NewGuid():N}"[..24], "Mastercard", "8812"),
+            "amex" => ($"tok_amex_1005_{Guid.NewGuid():N}"[..24], "Amex", "1005"),
+            _ => ($"tok_visa_4242_{Guid.NewGuid():N}"[..24], "Visa", "4242")
+        };
+
+        var res = await AuthService.SaveCustomerPaymentMethodAsync(_actor.UserId.Value, tok, brand, last4, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+    }
+
+    private static string FormatStatus(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.CancellationRequested => "Cancellation Requested",
+        AppointmentStatus.RefundPending => "Refund Approved",
+        AppointmentStatus.InProgress => "In Progress",
+        _ => status.ToString()
+    };
+
+    private static string GetStatusBadge(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.Scheduled => "bg-success",
+        AppointmentStatus.InProgress => "bg-primary",
+        AppointmentStatus.Completed => "bg-dark",
+        AppointmentStatus.CancellationRequested => "bg-warning text-dark",
+        AppointmentStatus.RefundPending => "bg-info text-dark",
+        AppointmentStatus.Refunded => "bg-success-subtle text-success",
+        _ => "bg-secondary"
+    };
+}

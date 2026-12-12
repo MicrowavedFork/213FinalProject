@@ -1,0 +1,438 @@
+/* ==========================================================================
+   Customer-Facing Theme — Warm Organic Olive & Ivory (Prototype 3 / EarthSlice)
+   Palette: #FAFBEE (Creamy Ivory), #4E5D1A (Dark Olive), #14170D (Near-Black),
+            #72A830 (Leaf Green), #FFFFFF (Floating Card), #F3F4EC (Soft Inputs)
+   ========================================================================== */
+
+.p3-shell {
+    --p3-ivory: #FAFBEE;
+    --p3-olive: #4E5D1A;
+    --p3-olive-hover: #3F4C14;
+    --p3-ink: #14170D;
+    --p3-muted: #55594B;
+    --p3-leaf: #72A830;
+    --p3-surface: #FFFFFF;
+    --p3-input: #F3F4EC;
+    --p3-border: rgba(20, 23, 13, 0.08);
+    --p3-shadow: 0 18px 44px rgba(34, 42, 16, 0.10), 0 3px 10px rgba(34, 42, 16, 0.05);
+
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--p3-ivory);
+    color: var(--p3-ink);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+}
+
+.p3-serif {
+    font-family: "Newsreader", Georgia, "Times New Roman", serif;
+}
+
+/* ==================== 3-Part Floating Header ==================== */
+.p3-header {
+    padding: 18px 0 12px;
+    position: relative;
+    z-index: 10;
+}
+
+.p3-header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.p3-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    color: var(--p3-ink);
+    font-family: "Newsreader", Georgia, serif;
+    font-size: 1.55rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.p3-brand:hover {
+    color: var(--p3-ink);
+}
+
+.p3-nav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background-color: var(--p3-olive);
+    padding: 5px;
+    border-radius: 9999px;
+    box-shadow: 0 6px 18px rgba(78, 93, 26, 0.18);
+    flex-wrap: wrap;
+}
+
+.p3-nav-link {
+    color: rgba(255, 255, 255, 0.88);
+    text-decoration: none;
+    font-size: 0.86rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 9999px;
+    transition: background-color 0.16s ease, color 0.16s ease;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+.p3-nav-link:hover {
+    color: #FFFFFF;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.p3-nav-link.active {
+    background-color: var(--p3-ink);
+    color: #FFFFFF;
+}
+
+.p3-phone-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    background-color: #FFFFFF;
+    border: 1px solid var(--p3-border);
+    border-radius: 9999px;
+    padding: 5px 15px 5px 6px;
+    color: var(--p3-ink);
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 4px 12px rgba(20, 23, 13, 0.05);
+}
+
+.p3-phone-pill:hover {
+    color: var(--p3-olive);
+}
+
+.p3-phone-circle {
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    background-color: var(--p3-leaf);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ==================== Hero Section with Sunlit Diagonal Turf Slope ==================== */
+.p3-hero {
+    position: relative;
+    padding: 36px 0 40px;
+    overflow: hidden;
+}
+
+.p3-hero-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.p3-grass-slope {
+    position: absolute;
+    left: -4%;
+    right: -4%;
+    bottom: -20px;
+    height: 76%;
+    background-image: url('/images/hero-lawn.jpg');
+    background-size: cover;
+    background-position: 62% 58%;
+    clip-path: polygon(0% 78%, 22% 66%, 46% 42%, 68% 20%, 86% 12%, 100% 16%, 100% 100%, 0% 100%);
+    filter: saturate(1.06) brightness(1.02);
+}
+
+.p3-grass-wash {
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(122deg, #FAFBEE 0%, #FAFBEE 39%, rgba(250, 251, 238, 0.86) 52%, rgba(250, 251, 238, 0.14) 70%, rgba(250, 251, 238, 0) 85%),
+        linear-gradient(180deg, #FAFBEE 0%, rgba(250, 251, 238, 0) 36%, rgba(250, 251, 238, 0) 82%, #FAFBEE 100%);
+}
+
+.p3-hero-content {
+    position: relative;
+    z-index: 2;
+}
+
+.p3-rating-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #FFFFFF;
+    border: 1px solid var(--p3-border);
+    border-radius: 9999px;
+    padding: 5px 12px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--p3-ink);
+    box-shadow: 0 3px 10px rgba(20, 23, 13, 0.05);
+}
+
+.p3-hero-h1 {
+    font-size: clamp(2.35rem, 4.4vw, 3.65rem);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.07;
+    color: var(--p3-ink);
+    max-width: 560px;
+}
+
+.p3-hero-sub {
+    color: var(--p3-muted);
+    font-size: 1.02rem;
+    line-height: 1.55;
+    max-width: 470px;
+}
+
+/* ==================== Buttons ==================== */
+.p3-btn-olive {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background-color: var(--p3-olive);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 9999px;
+    padding: 11px 24px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(78, 93, 26, 0.22);
+    transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.p3-btn-olive:hover, .p3-btn-olive:focus {
+    background-color: var(--p3-olive-hover);
+    color: #FFFFFF;
+    transform: translateY(-1px);
+}
+
+.p3-btn-olive:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.p3-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background-color: #FFFFFF;
+    color: var(--p3-ink);
+    border: 1px solid var(--p3-border);
+    border-radius: 9999px;
+    padding: 9px 18px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.p3-btn-outline:hover {
+    border-color: var(--p3-olive);
+    color: var(--p3-olive);
+}
+
+.p3-btn-danger-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #FFFFFF;
+    color: #b42318;
+    border: 1px solid rgba(180, 35, 24, 0.28);
+    border-radius: 9999px;
+    padding: 6px 14px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.p3-btn-danger-outline:hover {
+    background-color: #fef3f2;
+}
+
+/* ==================== Floating Cards & Inputs ==================== */
+.p3-quote-wrap {
+    position: relative;
+    z-index: 3;
+    margin-top: 96px;
+}
+
+.p3-quote-card,
+.p3-card {
+    background-color: var(--p3-surface);
+    border: 1px solid var(--p3-border);
+    border-radius: 22px;
+    padding: 28px 30px;
+    box-shadow: var(--p3-shadow);
+}
+
+.p3-quote-card {
+    max-width: 880px;
+    margin: 0 auto;
+}
+
+.p3-card-soft {
+    background-color: var(--p3-surface);
+    border: 1px solid var(--p3-border);
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 8px 24px rgba(20, 23, 13, 0.05);
+}
+
+.p3-leaf-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    background-color: var(--p3-leaf);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.p3-input {
+    background-color: var(--p3-input);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 11px 14px;
+    font-size: 0.9rem;
+    color: var(--p3-ink);
+    width: 100%;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.p3-input::placeholder {
+    color: #828678;
+}
+
+.p3-input:focus {
+    outline: none;
+    background-color: #FFFFFF;
+    border-color: var(--p3-olive);
+    box-shadow: 0 0 0 3px rgba(78, 93, 26, 0.12);
+}
+
+.p3-slot-btn {
+    border: 1.5px solid rgba(20, 23, 13, 0.10);
+    border-radius: 14px;
+    padding: 12px 14px;
+    text-align: left;
+    background-color: var(--p3-input);
+    color: var(--p3-ink);
+    width: 100%;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.p3-slot-btn:hover:not(:disabled) {
+    border-color: var(--p3-olive);
+    background-color: #FFFFFF;
+}
+
+.p3-slot-btn.selected {
+    border: 2px solid var(--p3-olive);
+    background-color: #EEF3E1;
+    color: var(--p3-ink);
+}
+
+.p3-slot-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* ==================== Services & Lower Sections ==================== */
+.p3-section {
+    padding: 48px 0;
+}
+
+.p3-filter-pill {
+    border: 1px solid var(--p3-border);
+    background-color: #FFFFFF;
+    color: var(--p3-muted);
+    font-size: 0.86rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.p3-filter-pill:hover {
+    border-color: var(--p3-olive);
+    color: var(--p3-ink);
+}
+
+.p3-filter-pill.active {
+    background-color: var(--p3-olive);
+    border-color: var(--p3-olive);
+    color: #FFFFFF;
+}
+
+.p3-service-card {
+    background-color: #FFFFFF;
+    border: 1px solid var(--p3-border);
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 6px 20px rgba(20, 23, 13, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.p3-service-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 32px rgba(20, 23, 13, 0.08);
+}
+
+.p3-service-img {
+    width: 100%;
+    height: 192px;
+    object-fit: cover;
+    display: block;
+}
+
+.p3-olive-band {
+    background-color: #EEF1DF;
+    border-radius: 24px;
+    padding: 36px 32px;
+    border: 1px solid rgba(78, 93, 26, 0.12);
+}
+
+.p3-footer {
+    border-top: 1px solid var(--p3-border);
+    background-color: #F5F6E8;
+    padding: 26px 0;
+    color: var(--p3-muted);
+    font-size: 0.88rem;
+    margin-top: auto;
+}
+
+@media (max-width: 991.98px) {
+    .p3-quote-wrap {
+        margin-top: 44px;
+    }
+    .p3-grass-slope {
+        height: 55%;
+        opacity: 0.45;
+    }
+    .p3-quote-card,
+    .p3-card {
+        padding: 22px 20px;
+    }
+}

@@ -1,0 +1,33 @@
+﻿@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Something Went Wrong — Wonderful</PageTitle>
+
+<div class="container-xl py-5">
+    <div class="p3-card text-center mx-auto" style="max-width: 520px;">
+        <h1 class="h3 fw-semibold mb-2">Something went wrong</h1>
+        <p class="text-muted small mb-3">
+            We encountered an unexpected error while processing your request. Please try again or return to the home page.
+        </p>
+
+        @if (ShowRequestId)
+        {
+            <p class="small text-muted mb-4">
+                Reference ID: <code>@RequestId</code>
+            </p>
+        }
+
+        <a href="/" class="p3-btn-olive">Return Home</a>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

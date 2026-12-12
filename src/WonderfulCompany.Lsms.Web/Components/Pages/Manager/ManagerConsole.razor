@@ -1,0 +1,447 @@
+@page "/manager"
+@layout StaffLayout
+@attribute [Authorize(Roles = LsmsRoles.Manager)]
+@rendermode InteractiveServer
+@inject CatalogService CatalogService
+@inject BookingService BookingService
+@inject FinanceService FinanceService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Manager — Wonderful Operations</PageTitle>
+
+<div class="ops-page-header">
+    <div>
+        <h1 class="ops-page-title">Manager dashboard</h1>
+        <p class="ops-page-subtitle">Manage seasonal pricing, discounts, service-area ZIPs, crew assignments, refund reviews, and financial reports.</p>
+    </div>
+    <button type="button" class="ops-btn-ghost" @onclick="LoadAllAsync">Refresh</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_feedback))
+{
+    <div class="ops-banner @(_isError ? "err" : "ok")" role="alert">@_feedback</div>
+}
+
+<div class="ops-metrics">
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Active Services</div>
+        <div class="ops-metric-value accent">@_services.Count(s => s.IsActive)</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Total Bookings</div>
+        <div class="ops-metric-value">@_appointments.Count</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Refunds Awaiting Review</div>
+        <div class="ops-metric-value">@PendingRefundReviews.Count</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Net Balance</div>
+        <div class="ops-metric-value accent">@(_summary?.NetBalance.ToString("C") ?? "$0.00")</div>
+    </div>
+</div>
+
+<div class="ops-tabs" role="tablist">
+    <button type="button" class="ops-tab @(_tab == "pricing" ? "active" : "")" @onclick='() => _tab = "pricing"'>Pricing &amp; Service Area</button>
+    <button type="button" class="ops-tab @(_tab == "schedule" ? "active" : "")" @onclick='() => _tab = "schedule"'>
+        Crew Schedule <span class="ops-tab-count">@_appointments.Count</span>
+    </button>
+    <button type="button" class="ops-tab @(_tab == "refunds" ? "active" : "")" @onclick='() => _tab = "refunds"'>
+        Refund Reviews <span class="ops-tab-count">@PendingRefundReviews.Count</span>
+    </button>
+    <button type="button" class="ops-tab @(_tab == "finance" ? "active" : "")" @onclick='() => _tab = "finance"'>Financial Reports</button>
+</div>
+
+@if (_tab == "pricing")
+{
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="ops-card mb-4">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">Seasonal services &amp; pricing</h2>
+                </div>
+                <div class="table-responsive">
+                    <table class="ops-table">
+                        <thead>
+                            <tr>
+                                <th>Service</th>
+                                <th>Season</th>
+                                <th>Base Fee</th>
+                                <th>Discount</th>
+                                <th>Status</th>
+                                <th class="text-end"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in _services)
+                            {
+                                <tr>
+                                    <td class="fw-medium small">@s.Name</td>
+                                    <td><span class="ops-pill ops-pill-neutral">@s.Season</span></td>
+                                    <td>@s.BasePrice.ToString("C")</td>
+                                    <td>@s.ActiveDiscountPercent%</td>
+                                    <td><span class="ops-pill @(s.IsActive ? "ops-pill-green" : "ops-pill-neutral")">@(s.IsActive ? "Active" : "Inactive")</span></td>
+                                    <td class="text-end"><button type="button" class="ops-btn-ghost ops-btn-sm" @onclick="() => EditService(s)">Edit</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="ops-card">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">Promo codes</h2>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-3"><input class="form-control form-control-sm" placeholder="Code" @bind="_newDiscountCode" /></div>
+                    <div class="col-md-4"><input class="form-control form-control-sm" placeholder="Description" @bind="_newDiscountDesc" /></div>
+                    <div class="col-md-2"><input type="number" step="1" min="1" max="100" class="form-control form-control-sm" @bind="_newDiscountPct" /></div>
+                    <div class="col-md-3"><button type="button" class="ops-btn ops-btn-sm w-100" @onclick="CreateDiscountAsync">Add Promo</button></div>
+                </div>
+                <div class="table-responsive">
+                    <table class="ops-table">
+                        <thead><tr><th>Code</th><th>Description</th><th>Off</th><th>Status</th><th class="text-end"></th></tr></thead>
+                        <tbody>
+                            @foreach (var d in _discounts)
+                            {
+                                <tr>
+                                    <td><code>@d.Code</code></td>
+                                    <td class="small text-muted">@d.Description</td>
+                                    <td>@d.PercentOff%</td>
+                                    <td><span class="ops-pill @(d.IsActive ? "ops-pill-green" : "ops-pill-neutral")">@(d.IsActive ? "Active" : "Disabled")</span></td>
+                                    <td class="text-end"><button type="button" class="ops-btn-ghost ops-btn-sm" @onclick="() => ToggleDiscountAsync(d)">@(d.IsActive ? "Disable" : "Enable")</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="ops-card mb-4">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">@(_editServiceId.HasValue ? "Edit service" : "Add seasonal service")</h2>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Service name</label>
+                    <input class="form-control form-control-sm" @bind="_svcName" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Description</label>
+                    <textarea class="form-control form-control-sm" rows="2" @bind="_svcDesc"></textarea>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-4">
+                        <label class="form-label small fw-semibold">Season</label>
+                        <select class="form-select form-select-sm" @bind="_svcSeason">
+                            @foreach (var sea in Enum.GetValues<Season>())
+                            {
+                                <option value="@sea">@sea</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-semibold">Price ($)</label>
+                        <input type="number" step="0.01" class="form-control form-control-sm" @bind="_svcPrice" />
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-semibold">Discount (%)</label>
+                        <input type="number" step="1" class="form-control form-control-sm" @bind="_svcDiscount" />
+                    </div>
+                </div>
+                <div class="form-check mb-3">
+                    <input id="svcActive" class="form-check-input" type="checkbox" @bind="_svcActive" />
+                    <label class="form-check-label small" for="svcActive">Show in public catalog</label>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="ops-btn flex-grow-1" @onclick="SaveServiceAsync">Save Service</button>
+                    @if (_editServiceId.HasValue)
+                    {
+                        <button type="button" class="ops-btn-ghost" @onclick="ResetServiceForm">Clear</button>
+                    }
+                </div>
+            </div>
+
+            <div class="ops-card">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">Service-area ZIP codes</h2>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-3"><input class="form-control form-control-sm" maxlength="5" placeholder="ZIP" @bind="_zipCode" /></div>
+                    <div class="col-4"><input class="form-control form-control-sm" placeholder="City" @bind="_zipCity" /></div>
+                    <div class="col-2"><input class="form-control form-control-sm" maxlength="2" placeholder="ST" @bind="_zipState" /></div>
+                    <div class="col-3"><button type="button" class="ops-btn ops-btn-sm w-100" @onclick="SaveZipAsync">Save</button></div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var z in _zips)
+                    {
+                        <span class="ops-pill @(z.IsActive ? "ops-pill-green" : "ops-pill-neutral")">@z.ZipCode • @z.City, @z.State</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else if (_tab == "schedule")
+{
+    <div class="ops-card">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Master schedule &amp; crew assignment</h2>
+        </div>
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead>
+                    <tr>
+                        <th>Code</th>
+                        <th>Date &amp; Time</th>
+                        <th>Customer</th>
+                        <th>Service</th>
+                        <th>Status</th>
+                        <th>Assigned Crew</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in _appointments)
+                    {
+                        <tr>
+                            <td><code>@a.ConfirmationCode</code></td>
+                            <td class="small">@a.StartTimeLocal.ToString("ddd, MMM d h:mm tt")</td>
+                            <td class="small"><strong>@a.CustomerName</strong><br /><span class="text-muted">@a.CustomerZip</span></td>
+                            <td class="small">@a.ServiceName</td>
+                            <td><span class="@OpsUiHelper.AppointmentPillClass(a.Status)">@OpsUiHelper.FormatAppointmentStatus(a.Status)</span></td>
+                            <td>
+                                <select class="form-select form-select-sm"
+                                        value="@(a.AssignedEmployeeId?.ToString() ?? "")"
+                                        @onchange="e => AssignEmployeeAsync(a.AppointmentId, e.Value?.ToString())">
+                                    <option value="">Unassigned</option>
+                                    @foreach (var emp in _eligibleCrew)
+                                    {
+                                        <option value="@emp.UserId">@emp.FullName (@emp.Role)</option>
+                                    }
+                                </select>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (_tab == "refunds")
+{
+    <div class="ops-card">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Refund requests awaiting review</h2>
+        </div>
+        <p class="small text-muted mb-3">Approved refunds are forwarded to Finance for payout.</p>
+
+        @if (PendingRefundReviews.Count == 0)
+        {
+            <p class="text-muted small mb-0">No cancellation requests awaiting review.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="ops-table">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Customer</th>
+                            <th>Service &amp; Date</th>
+                            <th>Reason</th>
+                            <th class="text-end">Amount</th>
+                            <th class="text-end">Decision</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in PendingRefundReviews)
+                        {
+                            <tr>
+                                <td><code>@item.ConfirmationCode</code></td>
+                                <td class="small"><strong>@item.CustomerName</strong><br /><span class="text-muted">@item.CustomerEmail</span></td>
+                                <td class="small">@item.ServiceName<br /><span class="text-muted">@item.StartTimeLocal.ToString("g")</span></td>
+                                <td class="small text-muted">@item.CancellationReason</td>
+                                <td class="fw-semibold text-end">@item.TotalAmount.ToString("C")</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="ops-btn ops-btn-sm me-1" @onclick="() => DecideRefundAsync(item.AppointmentId, true)">Approve</button>
+                                    <button type="button" class="ops-btn-danger" @onclick="() => DecideRefundAsync(item.AppointmentId, false)">Deny</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else if (_tab == "finance")
+{
+    <div class="ops-readonly-bar">
+        <strong class="text-dark">Read-only view:</strong> Financial transactions are maintained exclusively by Finance Staff.
+    </div>
+
+    <div class="ops-card">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Financial ledger</h2>
+            @if (_summary is not null)
+            {
+                <span class="small text-muted">
+                    Revenue: <strong class="text-dark">@_summary.TotalRevenue.ToString("C")</strong> •
+                    Refunds: <strong class="text-dark">@_summary.TotalRefunds.ToString("C")</strong> •
+                    Payroll &amp; Bills: <strong class="text-dark">@((_summary.TotalPayrollDisbursed + _summary.TotalBillsPaid).ToString("C"))</strong>
+                </span>
+            }
+        </div>
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Reference</th><th>Type</th><th>Description</th><th class="text-end">Amount</th><th class="text-end">Date</th></tr></thead>
+                <tbody>
+                    @foreach (var tx in _ledger)
+                    {
+                        <tr>
+                            <td><code>@tx.ReferenceCode</code></td>
+                            <td><span class="@OpsUiHelper.TransactionPillClass(tx.Type)">@tx.Type</span></td>
+                            <td class="small text-muted">@tx.Description</td>
+                            <td class="fw-semibold text-end">@tx.Amount.ToString("C")</td>
+                            <td class="small text-muted text-end text-nowrap">@tx.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private string _tab = "pricing";
+    private ActorContext _actor = ActorContext.Guest;
+    private List<ServiceCatalogItem> _services = [];
+    private List<DiscountOffer> _discounts = [];
+    private List<SupportedZipCode> _zips = [];
+    private List<AppointmentDetailDto> _appointments = [];
+    private List<EmployeePayrollStatusDto> _eligibleCrew = [];
+    private FinancialSummaryDto? _summary;
+    private List<FinancialTransaction> _ledger = [];
+    private string? _feedback;
+    private bool _isError;
+
+    private Guid? _editServiceId;
+    private string _svcName = string.Empty;
+    private string _svcDesc = string.Empty;
+    private Season _svcSeason = Season.Spring;
+    private decimal _svcPrice = 75m;
+    private decimal _svcDiscount = 0m;
+    private bool _svcActive = true;
+
+    private string _newDiscountCode = string.Empty;
+    private string _newDiscountDesc = string.Empty;
+    private decimal _newDiscountPct = 10m;
+
+    private string _zipCode = string.Empty;
+    private string _zipCity = string.Empty;
+    private string _zipState = "ND";
+
+    private List<AppointmentDetailDto> PendingRefundReviews => _appointments
+        .Where(a => a.Status == AppointmentStatus.CancellationRequested)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _actor = AuthService.ToActor(state.User);
+        await LoadAllAsync();
+    }
+
+    private async Task LoadAllAsync()
+    {
+        _services = await CatalogService.GetPublicCatalogAsync(includeInactive: true);
+        _discounts = await CatalogService.GetDiscountOffersAsync(includeInactive: true);
+        _zips = await CatalogService.GetSupportedZipCodesAsync(includeInactive: true);
+        _appointments = await BookingService.GetAppointmentsForActorAsync(_actor);
+        var staff = await FinanceService.GetEmployeePayrollStatusesAsync();
+        _eligibleCrew = staff.Where(e => e.IsActive && e.UsWorkEligible && (e.Role == UserRole.Employee || e.Role == UserRole.Manager)).ToList();
+        _summary = await FinanceService.GetSummaryAsync();
+        _ledger = await FinanceService.GetLedgerAsync();
+    }
+
+    private void EditService(ServiceCatalogItem s)
+    {
+        _editServiceId = s.ServiceId;
+        _svcName = s.Name;
+        _svcDesc = s.Description;
+        _svcSeason = s.Season;
+        _svcPrice = s.BasePrice;
+        _svcDiscount = s.ActiveDiscountPercent;
+        _svcActive = s.IsActive;
+    }
+
+    private void ResetServiceForm()
+    {
+        _editServiceId = null;
+        _svcName = string.Empty;
+        _svcDesc = string.Empty;
+        _svcSeason = Season.Spring;
+        _svcPrice = 75m;
+        _svcDiscount = 0m;
+        _svcActive = true;
+    }
+
+    private async Task SaveServiceAsync()
+    {
+        var res = await CatalogService.UpsertServiceAsync(new UpsertServiceRequest(_editServiceId, _svcName, _svcDesc, _svcSeason, _svcPrice, _svcDiscount, _svcActive), _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        if (res.Succeeded) ResetServiceForm();
+        await LoadAllAsync();
+    }
+
+    private async Task CreateDiscountAsync()
+    {
+        var res = await CatalogService.CreateDiscountOfferAsync(new CreateDiscountRequest(_newDiscountCode, _newDiscountDesc, _newDiscountPct, null), _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        if (res.Succeeded)
+        {
+            _newDiscountCode = string.Empty;
+            _newDiscountDesc = string.Empty;
+        }
+        await LoadAllAsync();
+    }
+
+    private async Task ToggleDiscountAsync(DiscountOffer offer)
+    {
+        var res = await CatalogService.ToggleDiscountAsync(offer.DiscountId, !offer.IsActive, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAllAsync();
+    }
+
+    private async Task SaveZipAsync()
+    {
+        var res = await CatalogService.UpsertSupportedZipAsync(_zipCode, _zipCity, _zipState, true, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        if (res.Succeeded) { _zipCode = string.Empty; _zipCity = string.Empty; }
+        await LoadAllAsync();
+    }
+
+    private async Task AssignEmployeeAsync(Guid appointmentId, string? employeeIdStr)
+    {
+        if (!Guid.TryParse(employeeIdStr, out var empId)) return;
+        var res = await BookingService.AssignEmployeeAsync(appointmentId, empId, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAllAsync();
+    }
+
+    private async Task DecideRefundAsync(Guid appointmentId, bool approve)
+    {
+        var reason = approve ? "Approved per 24-hour refund policy." : "Denied per company refund policy.";
+        var res = await BookingService.ReviewRefundRequestAsync(appointmentId, approve, reason, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAllAsync();
+    }
+}

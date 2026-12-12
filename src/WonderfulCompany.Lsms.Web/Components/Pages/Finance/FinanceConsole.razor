@@ -1,0 +1,358 @@
+@page "/finance"
+@layout StaffLayout
+@attribute [Authorize(Roles = LsmsRoles.FinanceStaff)]
+@rendermode InteractiveServer
+@inject FinanceService FinanceService
+@inject BookingService BookingService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Finance &amp; Payroll — Wonderful Operations</PageTitle>
+
+<div class="ops-page-header">
+    <div>
+        <h1 class="ops-page-title">Finance &amp; payroll</h1>
+        <p class="ops-page-subtitle">Process approved refunds, send customer invoices, run employee payroll, pay vendor bills, and manage the ledger.</p>
+    </div>
+    <button type="button" class="ops-btn-ghost" @onclick="LoadAllAsync">Refresh</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_feedback))
+{
+    <div class="ops-banner @(_isError ? "err" : "ok")" role="alert">@_feedback</div>
+}
+
+<div class="ops-metrics">
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Customer Revenue</div>
+        <div class="ops-metric-value accent">@(_summary?.TotalRevenue.ToString("C") ?? "$0.00")</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Approved Refunds Queued</div>
+        <div class="ops-metric-value">@(_summary?.PendingRefundCount ?? 0)</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Payroll Disbursed</div>
+        <div class="ops-metric-value">@(_summary?.TotalPayrollDisbursed.ToString("C") ?? "$0.00")</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Bills Paid</div>
+        <div class="ops-metric-value">@(_summary?.TotalBillsPaid.ToString("C") ?? "$0.00")</div>
+    </div>
+</div>
+
+<div class="ops-tabs" role="tablist">
+    <button type="button" class="ops-tab @(_tab == "refunds" ? "active" : "")" @onclick='() => _tab = "refunds"'>
+        Approved Refunds <span class="ops-tab-count">@ApprovedRefundQueue.Count</span>
+    </button>
+    <button type="button" class="ops-tab @(_tab == "payroll" ? "active" : "")" @onclick='() => _tab = "payroll"'>
+        Payroll &amp; ACH <span class="ops-tab-count">@_employees.Count</span>
+    </button>
+    <button type="button" class="ops-tab @(_tab == "bills" ? "active" : "")" @onclick='() => _tab = "bills"'>Bills &amp; Invoices</button>
+    <button type="button" class="ops-tab @(_tab == "ledger" ? "active" : "")" @onclick='() => _tab = "ledger"'>
+        Ledger &amp; Adjustments <span class="ops-tab-count">@_ledger.Count</span>
+    </button>
+</div>
+
+@if (_tab == "refunds")
+{
+    <div class="ops-card">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Approved refunds ready for payout</h2>
+        </div>
+        <p class="small text-muted mb-3">Cancellations approved by a Manager appear here for refund processing.</p>
+
+        @if (ApprovedRefundQueue.Count == 0)
+        {
+            <p class="text-muted small mb-0">No approved refunds are currently pending payout.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="ops-table">
+                    <thead><tr><th>Code</th><th>Customer</th><th>Service</th><th>Manager Note</th><th class="text-end">Amount</th><th class="text-end">Action</th></tr></thead>
+                    <tbody>
+                        @foreach (var a in ApprovedRefundQueue)
+                        {
+                            <tr>
+                                <td><code>@a.ConfirmationCode</code></td>
+                                <td class="small"><strong>@a.CustomerName</strong><br /><span class="text-muted">@a.CustomerEmail</span></td>
+                                <td class="small">@a.ServiceName</td>
+                                <td class="small text-muted">@a.RefundDecisionReason</td>
+                                <td class="fw-semibold text-end">@a.TotalAmount.ToString("C")</td>
+                                <td class="text-end"><button type="button" class="ops-btn ops-btn-sm" @onclick="() => ExecuteRefundAsync(a.AppointmentId)">Execute Refund</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else if (_tab == "payroll")
+{
+    <div class="ops-card mb-4">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Run payroll batch</h2>
+        </div>
+
+        <div class="row align-items-end g-3 mb-4">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold" for="payPeriod">Pay period</label>
+                <input id="payPeriod" class="form-control form-control-sm" @bind="_payPeriod" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold" for="payHours">Hours per employee</label>
+                <input id="payHours" type="number" step="1" min="1" class="form-control form-control-sm" @bind="_payHours" />
+            </div>
+            <div class="col-md-4">
+                <button type="button" class="ops-btn w-100" @onclick="RunPayrollAsync">Disburse Payroll &amp; Export ACH</button>
+            </div>
+        </div>
+
+        <h3 class="ops-card-title mb-2">Employee payroll eligibility</h3>
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead>
+                    <tr>
+                        <th>Employee</th>
+                        <th>Role</th>
+                        <th>Rate</th>
+                        <th>U.S. Eligible</th>
+                        <th>Bank Account</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _employees)
+                    {
+                        <tr>
+                            <td class="small"><strong>@e.FullName</strong><br /><span class="text-muted">@e.Email</span></td>
+                            <td class="small">@e.Role</td>
+                            <td>@e.HourlyRate.ToString("C")/hr</td>
+                            <td><span class="ops-pill @(e.UsWorkEligible ? "ops-pill-green" : "ops-pill-danger")">@(e.UsWorkEligible ? "Verified" : "Unverified")</span></td>
+                            <td class="small text-muted">@(e.HasValidBankInfo ? $"{e.BankName} (•••• {e.AccountLast4})" : "Missing")</td>
+                            <td>
+                                <span class="ops-pill @(e.IsPayrollEligible ? "ops-pill-green" : "ops-pill-amber")">@e.EligibilityNotes</span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @if (_lastPayrollResult is not null)
+    {
+        <div class="ops-card">
+            <div class="ops-card-header">
+                <h2 class="ops-card-title">ACH payroll batch export</h2>
+            </div>
+            @if (_lastPayrollResult.ExcludedEmployees.Count > 0)
+            {
+                <div class="ops-banner err mb-3">
+                    <strong>Excluded employees (incomplete payroll details):</strong>
+                    <ul class="mb-0 mt-1 small">
+                        @foreach (var ex in _lastPayrollResult.ExcludedEmployees)
+                        {
+                            <li>@ex</li>
+                        }
+                    </ul>
+                </div>
+            }
+            <div class="ach-preview">@_lastPayrollResult.AchExportText</div>
+        </div>
+    }
+}
+else if (_tab == "bills")
+{
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="ops-card h-100">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">Pay vendor bill</h2>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Vendor name</label>
+                    <input class="form-control form-control-sm" placeholder="e.g. Red River Fuel & Fleet" @bind="_billVendor" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Amount (USD)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm" @bind="_billAmount" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Description / invoice #</label>
+                    <textarea class="form-control form-control-sm" rows="2" @bind="_billDescription"></textarea>
+                </div>
+                <button type="button" class="ops-btn w-100" @onclick="PayBillAsync">Record Bill Payment</button>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="ops-card h-100">
+                <div class="ops-card-header">
+                    <h2 class="ops-card-title">Send customer invoices</h2>
+                </div>
+                <div class="table-responsive">
+                    <table class="ops-table">
+                        <thead><tr><th>Code</th><th>Customer</th><th>Service</th><th class="text-end">Total</th><th>Status</th><th class="text-end"></th></tr></thead>
+                        <tbody>
+                            @foreach (var a in _appointments)
+                            {
+                                <tr>
+                                    <td><code>@a.ConfirmationCode</code></td>
+                                    <td class="small">@a.CustomerName</td>
+                                    <td class="small text-muted">@a.ServiceName</td>
+                                    <td class="text-end fw-medium">@a.TotalAmount.ToString("C")</td>
+                                    <td><span class="@OpsUiHelper.AppointmentPillClass(a.Status)">@OpsUiHelper.FormatAppointmentStatus(a.Status)</span></td>
+                                    <td class="text-end"><button type="button" class="ops-btn-ghost ops-btn-sm" @onclick="() => GenerateInvoiceAsync(a.AppointmentId)">Send Invoice</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else if (_tab == "ledger")
+{
+    <div class="ops-card mb-4">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Record ledger adjustment</h2>
+        </div>
+        <p class="small text-muted mb-3">Completed transactions cannot be edited or deleted. Post an adjustment entry linked to the original transaction.</p>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Original transaction</label>
+                <select class="form-select form-select-sm" @bind="_adjustOriginalId">
+                    @foreach (var tx in _ledger)
+                    {
+                        <option value="@tx.TransactionId">@tx.ReferenceCode (@tx.Type • @tx.Amount.ToString("C"))</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Adjustment ($)</label>
+                <input type="number" step="0.01" class="form-control form-control-sm" @bind="_adjustAmount" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Reason</label>
+                <input class="form-control form-control-sm" placeholder="Reason for adjustment..." @bind="_adjustReason" />
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="ops-btn ops-btn-sm w-100" @onclick="RecordAdjustmentAsync">Post Entry</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="ops-card">
+        <div class="ops-card-header">
+            <h2 class="ops-card-title">Financial transaction ledger</h2>
+        </div>
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Reference</th><th>Type</th><th>Description</th><th>Link</th><th class="text-end">Amount</th><th class="text-end">Date</th></tr></thead>
+                <tbody>
+                    @foreach (var tx in _ledger)
+                    {
+                        <tr>
+                            <td><code>@tx.ReferenceCode</code></td>
+                            <td><span class="@OpsUiHelper.TransactionPillClass(tx.Type)">@tx.Type</span></td>
+                            <td class="small text-muted">@tx.Description</td>
+                            <td class="small text-muted">@(tx.GatewayReferenceId ?? (tx.OriginalTransactionId.HasValue ? $"Ref: {tx.OriginalTransactionId.Value.ToString()[..8]}" : "—"))</td>
+                            <td class="fw-semibold text-end">@tx.Amount.ToString("C")</td>
+                            <td class="small text-muted text-end text-nowrap">@tx.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private string _tab = "refunds";
+    private ActorContext _actor = ActorContext.Guest;
+    private FinancialSummaryDto? _summary;
+    private List<AppointmentDetailDto> _appointments = [];
+    private List<EmployeePayrollStatusDto> _employees = [];
+    private List<FinancialTransaction> _ledger = [];
+    private PayrollBatchResultDto? _lastPayrollResult;
+    private string? _feedback;
+    private bool _isError;
+
+    private string _payPeriod = $"Bi-Weekly {DateTime.Today:MMM yyyy}";
+    private decimal _payHours = 40m;
+    private string _billVendor = string.Empty;
+    private decimal _billAmount = 150m;
+    private string _billDescription = string.Empty;
+    private Guid _adjustOriginalId;
+    private decimal _adjustAmount = -10.00m;
+    private string _adjustReason = string.Empty;
+
+    private List<AppointmentDetailDto> ApprovedRefundQueue => _appointments
+        .Where(a => a.Status == AppointmentStatus.RefundPending)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _actor = AuthService.ToActor(state.User);
+        await LoadAllAsync();
+    }
+
+    private async Task LoadAllAsync()
+    {
+        _summary = await FinanceService.GetSummaryAsync();
+        _appointments = await BookingService.GetAppointmentsForActorAsync(_actor);
+        _employees = await FinanceService.GetEmployeePayrollStatusesAsync();
+        _ledger = await FinanceService.GetLedgerAsync();
+        if (_adjustOriginalId == Guid.Empty && _ledger.Count > 0)
+        {
+            _adjustOriginalId = _ledger[0].TransactionId;
+        }
+    }
+
+    private async Task ExecuteRefundAsync(Guid appointmentId)
+    {
+        var res = await FinanceService.ExecuteApprovedRefundAsync(appointmentId, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAllAsync();
+    }
+
+    private async Task RunPayrollAsync()
+    {
+        var res = await FinanceService.ProcessPayrollBatchAsync(new ProcessPayrollRequest(_payPeriod, _payHours), _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        if (res.Succeeded) _lastPayrollResult = res.Data;
+        await LoadAllAsync();
+    }
+
+    private async Task PayBillAsync()
+    {
+        var res = await FinanceService.PayCompanyBillAsync(new PayBillRequest(_billVendor, _billAmount, _billDescription), _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        if (res.Succeeded) { _billVendor = string.Empty; _billDescription = string.Empty; }
+        await LoadAllAsync();
+    }
+
+    private async Task GenerateInvoiceAsync(Guid appointmentId)
+    {
+        var res = await FinanceService.GenerateCustomerInvoiceAsync(appointmentId, _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        await LoadAllAsync();
+    }
+
+    private async Task RecordAdjustmentAsync()
+    {
+        var res = await FinanceService.RecordAdjustmentAsync(new AdjustmentRequest(_adjustOriginalId, _adjustAmount, _adjustReason), _actor);
+        _feedback = res.Message;
+        _isError = !res.Succeeded;
+        if (res.Succeeded) _adjustReason = string.Empty;
+        await LoadAllAsync();
+    }
+}

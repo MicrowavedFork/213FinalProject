@@ -1,0 +1,319 @@
+@page "/customer/book"
+@attribute [Authorize(Roles = LsmsRoles.Customer)]
+@rendermode InteractiveServer
+@inject CatalogService CatalogService
+@inject BookingService BookingService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Book a Service — Wonderful</PageTitle>
+
+<div class="container-xl py-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-2 mb-4">
+        <div>
+            <h1 class="h2 fw-semibold mb-1" style="letter-spacing:-0.025em;">Book a service</h1>
+            <p class="text-muted small mb-0">
+                Available Monday–Saturday, 8:00 AM–5:00 PM. Visits for the same home are scheduled at least one week apart.
+            </p>
+        </div>
+        <a href="/customer/appointments" class="p3-btn-outline">My Appointments</a>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <div class="alert alert-danger small rounded-4" role="alert">@_errorMessage</div>
+    }
+
+    @if (_confirmation is not null)
+    {
+        <div class="p3-card-soft mb-4" style="background:#EEF4E4;border-color:#C8DCA8;" role="status">
+            <h2 class="h5 fw-semibold mb-2">Your appointment is confirmed</h2>
+            <p class="small mb-3">
+                Confirmation: <strong>@string.Join(", ", _confirmation.Appointments.Select(a => a.ConfirmationCode))</strong><br />
+                Receipt: <code>@_confirmation.TransactionReferenceCode</code><br />
+                Total paid: <strong>@_confirmation.TotalCharged.ToString("C")</strong>
+            </p>
+            <a href="/customer/appointments" class="p3-btn-olive py-2 px-4 small">View My Appointments</a>
+        </div>
+    }
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="p3-card-soft mb-4">
+                <h2 class="h6 fw-bold mb-3">1. Choose a service and date</h2>
+
+                <div class="row g-3 align-items-start">
+                    <div class="col-md-7">
+                        <label for="bookService" class="form-label small fw-semibold">Service</label>
+                        <select id="bookService" class="p3-input" value="@_selectedServiceId" @onchange="OnServiceChangedAsync">
+                            @foreach (var s in _services)
+                            {
+                                <option value="@s.ServiceId">@s.Name — @s.BasePrice.ToString("C") (@s.Season)</option>
+                            }
+                        </select>
+
+                        @if (SelectedService is not null)
+                        {
+                            <div class="d-flex align-items-center gap-3 mt-3 p-2 rounded-4" style="background:#F7F8F0;">
+                                <img src="@ServiceImageHelper.GetImagePath(SelectedService)" alt="@SelectedService.Name" class="rounded-3 flex-shrink-0" style="width:76px;height:56px;object-fit:cover;" />
+                                <div class="small">
+                                    <span class="badge rounded-pill mb-1" style="background:#EEF1DF;color:#4E5D1A;font-weight:600;">@SelectedService.Season • @SeasonHelper.GetMonthsLabel(SelectedService.Season)</span>
+                                    <div class="text-muted" style="font-size:0.82rem;">@SelectedService.Description</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="col-md-5">
+                        <label for="bookDate" class="form-label small fw-semibold">Date</label>
+                        <input id="bookDate" type="date" class="p3-input" value="@_selectedDate.ToString("yyyy-MM-dd")" @onchange="OnDateChangedAsync" />
+                        <div class="small text-muted mt-2">
+                            Season for date: <strong>@SeasonHelper.GetSeasonForDate(_selectedDate)</strong>
+                        </div>
+                        @if (SelectedService is not null && SelectedService.Season != SeasonHelper.GetSeasonForDate(_selectedDate))
+                        {
+                            <div class="alert alert-warning py-2 px-3 small mt-2 mb-0 rounded-3">
+                                This service is available in <strong>@SeasonHelper.GetMonthsLabel(SelectedService.Season)</strong>.
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="p3-card-soft mb-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h2 class="h6 fw-bold mb-0">2. Pick an arrival window (@_selectedDate.ToString("ddd, MMM d, yyyy"))</h2>
+                    <button type="button" class="p3-btn-outline py-1 px-3" style="font-size:0.8rem;" @onclick="LoadSlotsAsync">Refresh</button>
+                </div>
+
+                <div class="row g-2">
+                    @foreach (var slot in _slots)
+                    {
+                        var isSelected = _selectedSlotStart == slot.StartLocal;
+                        <div class="col-sm-6 col-md-4">
+                            <button type="button"
+                                    class="p3-slot-btn @(isSelected ? "selected" : "")"
+                                    disabled="@(!slot.IsAvailable)"
+                                    @onclick="() => _selectedSlotStart = slot.StartLocal">
+                                <div class="fw-semibold small">@slot.StartLocal.ToString("h:mm tt") – @slot.EndLocal.ToString("h:mm tt")</div>
+                                <div class="mt-1" style="font-size:0.76rem;color:@(slot.IsAvailable ? "#4E5D1A" : "#7c837f");">
+                                    @(slot.IsAvailable ? (isSelected ? "Selected" : "Available") : slot.StatusReason)
+                                </div>
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="p3-card-soft">
+                <h2 class="h6 fw-bold mb-3">3. Frequency &amp; payment</h2>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="recurFreq" class="form-label small fw-semibold">Visit frequency</label>
+                        <select id="recurFreq" class="p3-input" @bind="_recurrenceFrequency">
+                            <option value="@RecurrenceFrequency.None">One-time visit</option>
+                            <option value="@RecurrenceFrequency.Weekly">Weekly</option>
+                            <option value="@RecurrenceFrequency.BiWeekly">Every 2 weeks</option>
+                            <option value="@RecurrenceFrequency.Monthly">Monthly</option>
+                        </select>
+                    </div>
+
+                    @if (_recurrenceFrequency != RecurrenceFrequency.None)
+                    {
+                        <div class="col-md-6">
+                            <label for="recurCount" class="form-label small fw-semibold">Number of visits (2–6)</label>
+                            <input id="recurCount" type="number" min="2" max="6" class="p3-input" @bind="_recurrenceCount" />
+                        </div>
+                    }
+
+                    <div class="col-md-6">
+                        <label for="promoCode" class="form-label small fw-semibold">Promo code (optional)</label>
+                        <input id="promoCode" class="p3-input" placeholder="Enter code" @bind="_discountCode" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="payMethod" class="form-label small fw-semibold">Payment method</label>
+                        <select id="payMethod" class="p3-input" @bind="_paymentMode">
+                            <option value="saved">Card saved on account</option>
+                            <option value="approve">Visa ending in 4242</option>
+                            <option value="decline">Test declined card</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="p3-card sticky-top" style="top: 1.5rem;">
+                <h2 class="h5 fw-semibold mb-3">Summary</h2>
+                @if (SelectedService is not null)
+                {
+                    var visits = _recurrenceFrequency == RecurrenceFrequency.None ? 1 : Math.Clamp(_recurrenceCount, 2, 6);
+                    var serviceDisc = decimal.Round(SelectedService.BasePrice * (SelectedService.ActiveDiscountPercent / 100m), 2);
+                    var perVisit = SelectedService.BasePrice - serviceDisc;
+                    var estTotal = perVisit * visits;
+
+                    <dl class="row small mb-3">
+                        <dt class="col-5 text-muted fw-normal">Service</dt>
+                        <dd class="col-7 text-end fw-medium">@SelectedService.Name</dd>
+
+                        <dt class="col-5 text-muted fw-normal">Time</dt>
+                        <dd class="col-7 text-end">@(_selectedSlotStart?.ToString("MMM d, h:mm tt") ?? "Not selected")</dd>
+
+                        <dt class="col-5 text-muted fw-normal">Visits</dt>
+                        <dd class="col-7 text-end">@visits (@_recurrenceFrequency)</dd>
+
+                        <dt class="col-5 text-muted fw-normal">Rate</dt>
+                        <dd class="col-7 text-end">@SelectedService.BasePrice.ToString("C") / visit</dd>
+
+                        @if (SelectedService.ActiveDiscountPercent > 0)
+                        {
+                            <dt class="col-5 fw-normal" style="color:#4E5D1A;">Discount</dt>
+                            <dd class="col-7 text-end" style="color:#4E5D1A;">-@serviceDisc.ToString("C")</dd>
+                        }
+
+                        <dt class="col-5 border-top pt-3 fs-6">Total</dt>
+                        <dd class="col-7 border-top pt-3 text-end fs-5 fw-bold">@estTotal.ToString("C")</dd>
+                    </dl>
+                }
+
+                <div class="p-3 rounded-4 small text-muted mb-3" style="background-color:#F3F4EC;">
+                    Payment is charged upon booking. You can cancel online more than 24 hours before your visit to request a refund. To reschedule, cancel and book a new time.
+                </div>
+
+                <div class="form-check mb-3">
+                    <input id="policyAck" class="form-check-input" type="checkbox" @bind="_policyAck" />
+                    <label class="form-check-label small" for="policyAck">
+                        I agree to the 24-hour cancellation and refund policy.
+                    </label>
+                </div>
+
+                <button type="button" class="p3-btn-olive w-100" disabled="@(_busy || _selectedSlotStart is null)" @onclick="SubmitBookingAsync">
+                    @(_busy ? "Processing..." : "Confirm & Pay")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "serviceId")]
+    public Guid? QueryServiceId { get; set; }
+
+    private List<ServiceCatalogItem> _services = [];
+    private List<SlotAvailability> _slots = [];
+    private Guid _selectedServiceId;
+    private DateOnly _selectedDate = NextBusinessDate(DateOnly.FromDateTime(DateTime.Today.AddDays(10)));
+    private DateTime? _selectedSlotStart;
+    private RecurrenceFrequency _recurrenceFrequency = RecurrenceFrequency.None;
+    private int _recurrenceCount = 2;
+    private string _discountCode = string.Empty;
+    private string _paymentMode = "saved";
+    private bool _policyAck;
+    private bool _busy;
+    private string? _errorMessage;
+    private BookingConfirmationDto? _confirmation;
+    private ActorContext _actor = ActorContext.Guest;
+
+    private ServiceCatalogItem? SelectedService => _services.FirstOrDefault(s => s.ServiceId == _selectedServiceId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _actor = AuthService.ToActor(state.User);
+
+        _services = await CatalogService.GetPublicCatalogAsync();
+        if (_services.Count > 0)
+        {
+            var currentSeason = SeasonHelper.GetSeasonForDate(_selectedDate);
+            var initial = QueryServiceId.HasValue
+                ? _services.FirstOrDefault(s => s.ServiceId == QueryServiceId.Value)
+                : _services.FirstOrDefault(s => s.Season == currentSeason);
+
+            _selectedServiceId = (initial ?? _services[0]).ServiceId;
+            await LoadSlotsAsync();
+        }
+    }
+
+    private async Task OnServiceChangedAsync(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            _selectedServiceId = id;
+            _selectedSlotStart = null;
+            await LoadSlotsAsync();
+        }
+    }
+
+    private async Task OnDateChangedAsync(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), out var date))
+        {
+            _selectedDate = date;
+            _selectedSlotStart = null;
+            await LoadSlotsAsync();
+        }
+    }
+
+    private async Task LoadSlotsAsync()
+    {
+        if (_selectedServiceId == Guid.Empty) return;
+        _slots = await BookingService.GetDaySlotsAsync(_selectedDate, _selectedServiceId, _actor.UserId);
+    }
+
+    private async Task SubmitBookingAsync()
+    {
+        _errorMessage = null;
+        _confirmation = null;
+
+        if (_actor.UserId is null || _selectedSlotStart is null)
+        {
+            _errorMessage = "Please choose an available time slot.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            string? tokenOverride = _paymentMode switch
+            {
+                "approve" => $"tok_visa_4242_{Guid.NewGuid():N}"[..24],
+                "decline" => $"tok_decline_0002_{Guid.NewGuid():N}"[..24],
+                _ => null
+            };
+
+            var res = await BookingService.BookAppointmentAsync(new BookAppointmentRequest(
+                _actor.UserId.Value,
+                _selectedServiceId,
+                _selectedSlotStart.Value,
+                _recurrenceFrequency,
+                _recurrenceCount,
+                string.IsNullOrWhiteSpace(_discountCode) ? null : _discountCode,
+                null,
+                null,
+                tokenOverride,
+                _policyAck), _actor);
+
+            if (res.Succeeded && res.Data is not null)
+            {
+                _confirmation = res.Data;
+                _selectedSlotStart = null;
+                await LoadSlotsAsync();
+            }
+            else
+            {
+                _errorMessage = res.Message;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static DateOnly NextBusinessDate(DateOnly date)
+    {
+        while (date.DayOfWeek == DayOfWeek.Sunday) date = date.AddDays(1);
+        return date;
+    }
+}

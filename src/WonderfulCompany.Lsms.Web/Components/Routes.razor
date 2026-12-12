@@ -1,0 +1,36 @@
+﻿<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <div class="container py-5">
+                        <div class="p3-card text-center mx-auto" style="max-width: 480px;">
+                            <h1 class="h3 fw-semibold mb-2">Sign in to continue</h1>
+                            <p class="text-muted small mb-4">
+                                Please sign in or create a homeowner account to book appointments and manage your schedule.
+                            </p>
+                            <div class="d-flex justify-content-center gap-2 flex-wrap">
+                                <a href="/login" class="p3-btn-olive">Sign In</a>
+                                <a href="/register" class="p3-btn-outline">Create Account</a>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="container py-5">
+                        <div class="p3-card text-center mx-auto" style="max-width: 500px;">
+                            <h1 class="h3 fw-semibold mb-2">Page not available</h1>
+                            <p class="text-muted small mb-4">
+                                Your account does not have access to this area.
+                            </p>
+                            <a href="/" class="p3-btn-olive">Back to Home</a>
+                        </div>
+                    </div>
+                }
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>

@@ -1,0 +1,89 @@
+@page "/staff/messages"
+@layout StaffLayout
+@attribute [Authorize(Roles = LsmsRoles.EmployeeStatusReaders)]
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using WonderfulCompany.Lsms.Web.Data
+@inject LsmsDbContext Db
+
+<PageTitle>Messages — Wonderful Operations</PageTitle>
+
+<div class="ops-page-header">
+    <div>
+        <h1 class="ops-page-title">Messages</h1>
+        <p class="ops-page-subtitle">Outgoing booking confirmations, receipts, invoices, and refund updates.</p>
+    </div>
+    <button type="button" class="ops-btn-ghost" @onclick="LoadAsync">Refresh</button>
+</div>
+
+<div class="ops-metrics">
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Total Sent</div>
+        <div class="ops-metric-value accent">@_records.Count</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Confirmations &amp; Receipts</div>
+        <div class="ops-metric-value">@_records.Count(r => r.Subject.Contains("Confirmation", StringComparison.OrdinalIgnoreCase))</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Invoices Sent</div>
+        <div class="ops-metric-value">@_records.Count(r => r.Subject.Contains("Invoice", StringComparison.OrdinalIgnoreCase))</div>
+    </div>
+    <div class="ops-metric-card">
+        <div class="ops-metric-label">Refund &amp; Cancel Notices</div>
+        <div class="ops-metric-value">@_records.Count(r => r.Subject.Contains("Refund", StringComparison.OrdinalIgnoreCase) || r.Subject.Contains("Cancel", StringComparison.OrdinalIgnoreCase))</div>
+    </div>
+</div>
+
+<div class="ops-card">
+    <div class="ops-card-header">
+        <h2 class="ops-card-title">Recent Messages</h2>
+    </div>
+
+    @if (_records.Count == 0)
+    {
+        <p class="text-muted small mb-0">No messages recorded yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead>
+                    <tr>
+                        <th>Channel</th>
+                        <th>Recipient</th>
+                        <th>Subject</th>
+                        <th>Summary</th>
+                        <th class="text-end">Sent</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var n in _records)
+                    {
+                        <tr>
+                            <td><span class="ops-pill ops-pill-green">@n.Channel</span></td>
+                            <td class="small">@n.RecipientEmail</td>
+                            <td class="fw-semibold small">@n.Subject</td>
+                            <td class="small text-muted">@n.Body</td>
+                            <td class="small text-muted text-end text-nowrap">@n.SentAtUtc.ToLocalTime().ToString("g")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<NotificationRecord> _records = [];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _records = await Db.Notifications.AsNoTracking()
+            .OrderByDescending(n => n.SentAtUtc)
+            .Take(100)
+            .ToListAsync();
+    }
+}
