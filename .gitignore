@@ -1,0 +1,12 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Local SQLite database & runtime DataProtection keys
+*.db
+*.db-shm
+*.db-wal
+**/App_Data/
