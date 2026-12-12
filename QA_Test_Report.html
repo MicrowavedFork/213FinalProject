@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QA &amp; Test Findings Report — Wonderful Company LSMS</title>
+    <style>
+        :root {
+            --ink: #1c2320;
+            --muted: #5c6660;
+            --pine: #1b4332;
+            --border: #e2e0da;
+            --bg: #faf9f6;
+            --white: #ffffff;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            color: var(--ink);
+            background: var(--bg);
+            margin: 0;
+            padding: 32px 20px;
+            line-height: 1.5;
+        }
+        .report {
+            max-width: 1020px;
+            margin: 0 auto;
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 36px 40px;
+        }
+        header {
+            border-bottom: 2px solid var(--pine);
+            padding-bottom: 18px;
+            margin-bottom: 26px;
+        }
+        h1 { margin: 0 0 6px; font-size: 1.85rem; color: var(--pine); }
+        h2 { margin: 28px 0 12px; font-size: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+        .meta { color: var(--muted); font-size: 0.9rem; }
+        .kpis {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin: 20px 0 26px;
+        }
+        .kpi {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 14px 16px;
+            background: #fcfbf8;
+        }
+        .kpi-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+        .kpi-val { font-size: 1.55rem; font-weight: 700; color: var(--pine); margin-top: 4px; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.86rem;
+            margin: 12px 0 20px;
+        }
+        th, td {
+            border: 1px solid var(--border);
+            padding: 8px 10px;
+            text-align: left;
+            vertical-align: top;
+        }
+        th { background: #f5f4ef; font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+        .pill {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .pass { background: #e7f3ea; color: #1b4332; }
+        .crit { background: #fbeae8; color: #9c2b23; }
+        .high { background: #fdeee0; color: #9a4408; }
+        .med  { background: #fbf5da; color: #75560c; }
+        .low  { background: #e8eff6; color: #1d4e6f; }
+        code { background: #f3f2ed; padding: 1px 5px; border-radius: 4px; font-size: 0.84em; }
+        .note { background: #f5f4ef; border-left: 4px solid var(--pine); padding: 12px 16px; border-radius: 6px; font-size: 0.88rem; }
+        @media print {
+            body { background: #fff; padding: 0; }
+            .report { border: none; padding: 0; }
+        }
+        @media (max-width: 720px) {
+            .kpis { grid-template-columns: repeat(2, 1fr); }
+            .report { padding: 20px; }
+        }
+    </style>
+</head>
+<body>
+<div class="report">
+    <header>
+        <h1>Quality Assurance &amp; Test Findings Report</h1>
+        <div class="meta">
+            <strong>Wonderful Company — Lawn Service Management System (LSMS)</strong> &bull; CSCI 213 Final Project (.NET 10 Blazor Web App)<br />
+            Test Date: December 11, 2026 &bull; Environment: .NET 10.0, EF Core SQLite, xUnit + WebApplicationFactory
+        </div>
+    </header>
+
+    <div class="kpis">
+        <div class="kpi">
+            <div class="kpi-label">Automated Tests</div>
+            <div class="kpi-val">23 / 23 Pass</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Bugs Found &amp; Fixed</div>
+            <div class="kpi-val">8 / 8 Fixed</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Live Routes Verified</div>
+            <div class="kpi-val">15 / 15 OK</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Build Errors</div>
+            <div class="kpi-val">0 Errors</div>
+        </div>
+    </div>
+
+    <h2>1. Bugs Discovered &amp; Fixed</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Severity</th>
+                <th>Component</th>
+                <th>Issue Found</th>
+                <th>Resolution &amp; Verification</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>BUG-01</strong></td>
+                <td><span class="pill crit">Critical</span></td>
+                <td><code>BookingService.cs</code><br /><code>Program.cs</code></td>
+                <td><code>POST /api/appointments</code> threw HTTP 500 <code>JsonException</code> circular reference on EF Core navigation graph (<code>Appointment &rarr; Customer &rarr; CustomerProfile &rarr; User</code>) under concurrent booking tests.</td>
+                <td>Introduced flat <code>BookedAppointmentSummaryDto</code> and enabled <code>ReferenceHandler.IgnoreCycles</code>. Verified via concurrent booking test (1 Created, 1 BadRequest).</td>
+            </tr>
+            <tr>
+                <td><strong>BUG-02</strong></td>
+                <td><span class="pill high">High</span></td>
+                <td><code>FinanceService.cs</code></td>
+                <td>Running payroll twice for the same pay period double-paid eligible employees.</td>
+                <td>Added per-employee duplicate pay-period check against completed <code>Payroll</code> ledger rows. Verified via <code>BUG01</code> regression test.</td>
+            </tr>
+            <tr>
+                <td><strong>BUG-03</strong></td>
+                <td><span class="pill high">High</span></td>
+                <td><code>FinanceService.cs</code></td>
+                <td>Refunding visit #2+ of a recurring booking left <code>OriginalTransactionId</code> null and used a placeholder gateway reference.</td>
+                <td>Added <code>RecurrenceGroupId</code> payment lookup so refunds on any recurring visit link directly to the original payment transaction.</td>
+            </tr>
+            <tr>
+                <td><strong>BUG-04</strong></td>
+                <td><span class="pill high">High</span></td>
+                <td><code>AdminService.cs</code></td>
+                <td><code>CreateStaffUserAsync</code> accepted <code>Customer</code> role; promoting a Customer to staff left <code>EmployeeProfile</code> null.</td>
+                <td>Rejected <code>Customer</code> in staff creation and auto-provisioned an unverified <code>EmployeeProfile</code> upon staff role promotion.</td>
+            </tr>
+            <tr>
+                <td><strong>BUG-05</strong></td>
+                <td><span class="pill med">Medium</span></td>
+                <td><code>AdminConsole.razor</code><br /><code>LsmsApiEndpoints.cs</code></td>
+                <td>No UI or REST API existed for System Admin to complete employee U.S. eligibility &amp; bank onboarding for payroll-flagged staff.</td>
+                <td>Added <code>PUT /api/admin/employees/{id}/compliance</code> (SystemAdmin-only) and inline Payroll compliance editor in Admin Console.</td>
+            </tr>
+            <tr>
+                <td><strong>BUG-06</strong></td>
+                <td><span class="pill med">Medium</span></td>
+                <td><code>BookingService.cs</code><br /><code>FinanceService.cs</code></td>
+                <td>Crew could be reassigned to Completed/Cancelled appointments; Rejected appointments could be invoiced.</td>
+                <td>Restricted crew assignment to <code>Scheduled</code>/<code>InProgress</code> and blocked invoicing <code>Rejected</code> appointments.</td>
+            </tr>
+            <tr>
+                <td><strong>BUG-07</strong></td>
+                <td><span class="pill med">Medium</span></td>
+                <td><code>CatalogService.cs</code><br /><code>BookingService.cs</code></td>
+                <td>Supported ZIP upsert allowed blank city or non-2-letter state; UTC timestamps on booking API weren't converted via <code>.ToLocalTime()</code>.</td>
+                <td>Enforced city &amp; 2-letter state validation and normalized <code>DateTimeKind.Utc</code> booking requests to local time.</td>
+            </tr>
+            <tr>
+                <td><strong>BUG-08</strong></td>
+                <td><span class="pill low">Low</span></td>
+                <td><code>CustomerHeader.razor</code><br /><code>NotFound.razor</code><br /><code>Error.razor</code></td>
+                <td>Staff clicking Messages from `/` landed in Customer layout; default Blazor template <code>Error.razor</code> showed ASP.NET Development Mode text.</td>
+                <td>Routed staff roles to <code>/staff/messages</code> and styled clean <code>NotFound</code> and <code>Error</code> pages without developer disclosure text.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>2. Automated xUnit Test Results (23 / 23 Passed)</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Test Suite</th>
+                <th>Test Case</th>
+                <th>Requirements / Rules Covered</th>
+                <th>Result</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>AuthAndSecurityTests</td><td>Aes256Encryption_RoundTripsSensitivePiiAndHidesPlaintext</td><td>NFR-S1, BR-35</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>AuthAndSecurityTests</td><td>RegisterCustomer_ValidFargoAdult_SucceedsAndEncryptsPii</td><td>FR-01, UC-01, BR-04, BR-05</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>AuthAndSecurityTests</td><td>RegisterCustomer_RejectsUnder18_UnsupportedZip_AndDuplicateEmailOrAddress</td><td>PR-01, BR-05, BR-06, INV-03</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>AuthAndSecurityTests</td><td>Login_LocksAccountAfter5ConsecutiveFailures_For15Minutes</td><td>FR-02, US-03, NFR-S2</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>AuthAndSecurityTests</td><td>Admin_CannotDeactivateSoleActiveSystemAdmin_AndDeactivationRotatesSecurityStamp</td><td>FR-08, UC-07, US-12</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>BookingAndPolicyTests</td><td>BookAppointment_EnforcesSeasonMatch_Overlap_OneWeekSpacing_PolicyAck_AndPaymentDecline</td><td>FR-03, BR-10, BR-11, BR-13, PR-03, PR-04, OR-01</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>BookingAndPolicyTests</td><td>CancelAppointment_BlocksWithin24Hours_AndAllowsOver24HoursReleasingSlot</td><td>FR-04, PR-05, INV-05, US-06</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>BookingAndPolicyTests</td><td>EmployeeRestrictions_BlocksSelfBooking_UnauthorizedDiscounts_AndRefundApprovals</td><td>FR-05, BR-14, BR-15, INV-06</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>FinanceAndImmutabilityTests</td><td>RefundWorkflow_RequiresManagerApprovalBeforeFinanceExecution_AndProducesImmutableTransaction</td><td>UC-03, BR-25, BR-33, INV-07</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>FinanceAndImmutabilityTests</td><td>PayrollBatch_DisbursesEligibleStaff_GeneratesAch_AndExcludesMissingBankInfo</td><td>FR-07, UC-06, BR-16, BR-26, PR-02, SW-05</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>FinanceAndImmutabilityTests</td><td>Immutability_BlocksModifyAndDeleteOnCompletedTransactionsAndAuditLogs_AtEfAndSqliteLayers</td><td>DC-04, BR-34, INV-10, NFR-S4</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>RbacApiIntegrationTests</td><td>Guest_CanBrowseCatalogAndOpenApi_ButBlockedFromBookingAndProtectedApis</td><td>FR-01, BR-03, INV-01, NFR-M3</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>RbacApiIntegrationTests</td><td>RoleBoundaries_EnforceAppendixA2Matrix_WithHttp403AndAuditLogging</td><td>FR-02, COM-03, BR-36, INV-02, INV-07–09</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>RbacApiIntegrationTests</td><td>SystemAdminDeactivation_ImmediatelyRevokesActiveSessionCookie</td><td>FR-08, US-12, NFR-S3</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>RbacApiIntegrationTests</td><td>EmployeeComplianceEndpoint_EnforcesSystemAdminOnly_AndUpdatesPayrollStatus</td><td>FR-08, PR-02, BR-16, BUG-05</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>EdgeCaseAndRegressionTests</td><td>PayrollBatch_BlocksDuplicateDisbursementForSamePayPeriod_BUG01</td><td>FR-07, NFR-R2, BUG-02</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>EdgeCaseAndRegressionTests</td><td>RecurringBooking_SecondOccurrenceRefund_LinksToOriginalPaymentTransaction_BUG02</td><td>BR-12, BR-32, UC-03, BUG-03</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>EdgeCaseAndRegressionTests</td><td>AdminRolePromotion_ProvisionsEmployeeProfile_AndRejectsCustomerInStaffCreate_BUG03_BUG04</td><td>FR-08, PR-02, BUG-04, BUG-05</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>EdgeCaseAndRegressionTests</td><td>AssignEmployee_BlocksClosedAppointments_AndRejectsIneligibleStaff_BUG05</td><td>FR-05, FR-06, STD 4.3, BUG-06</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>EdgeCaseAndRegressionTests</td><td>SupportedZipValidation_RequiresCityAndTwoLetterState_BUG06</td><td>BR-05, OR-02, BUG-07</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>EdgeCaseAndRegressionTests</td><td>CancelAndRebook_ReleasesSlotAndAllowsImmediateRebookingInSameWeek</td><td>FR-04, US-06</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>EdgeCaseAndRegressionTests</td><td>ConcurrentBooking_TwoCustomersSameSlot_ZeroDoubleBookingRate</td><td>BR-10, NFR-R2, BUG-01</td><td><span class="pill pass">PASS</span></td></tr>
+            <tr><td>EdgeCaseAndRegressionTests</td><td>ManagerPricingAndDiscounts_RejectNegativePricesAndOver100PercentDiscounts</td><td>FR-06, BR-21, BR-31</td><td><span class="pill pass">PASS</span></td></tr>
+        </tbody>
+    </table>
+
+    <h2>3. Live End-to-End Route Probes (15 / 15 Verified)</h2>
+    <p class="meta">All public pages (<code>/</code>, <code>/login</code>, <code>/register</code>, <code>/not-found</code>), public APIs (<code>/api/catalog</code>, <code>/api/supported-zips</code>, <code>/openapi/v1.json</code>), and authenticated portals across all five roles (<code>/customer/book</code>, <code>/customer/appointments</code>, <code>/notifications</code>, <code>/employee/schedule</code>, <code>/manager</code>, <code>/finance</code>, <code>/admin</code>, <code>/staff/messages</code>) returned <strong>HTTP 200 OK</strong>.</p>
+
+    <h2>4. Non-Blocking Dependency Advisories</h2>
+    <div class="note">
+        <strong>Transitive NuGet Advisories (<code>NU1903</code>):</strong> <code>Microsoft.OpenApi 2.0.0</code> (GHSA-v5pm-xwqc-g5wc) and <code>SQLitePCLRaw.lib.e_sqlite3 2.1.11</code> (GHSA-2m69-gcr7-jv3q) are pulled transitively by <code>Microsoft.AspNetCore.OpenApi 10.0.5</code> and <code>Microsoft.EntityFrameworkCore.Sqlite 10.0.5</code>. Recommended production follow-up: update to patched <code>10.0.x</code> NuGet releases when available or swap EF Core to PostgreSQL/SQL Server for production deployment.
+    </div>
+</div>
+</body>
+</html>
