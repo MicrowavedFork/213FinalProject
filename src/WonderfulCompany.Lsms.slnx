@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="WonderfulCompany.Lsms.Tests/WonderfulCompany.Lsms.Tests.csproj" />
+  <Project Path="WonderfulCompany.Lsms.Web/WonderfulCompany.Lsms.Web.csproj" />
+</Solution>
